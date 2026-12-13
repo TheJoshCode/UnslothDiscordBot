@@ -842,6 +842,7 @@ HELP_TEXT = """**Unsloth Studio Discord Bot** — same agent as Studio chats.
 
 * Chat: mention me, reply to me, or DM me. Attachments: images, PDF, DOCX, XLSX, text.
 * `!help` · `!commands` · `!clear` · `!whoami`
+* `!imagine <prompt>` — generate image(s) via Studio's diffusion model (`--size WxH` `--steps N` `--guidance F` `--seed S` `--neg "..."`, `|` for variants) · `!imgstatus` — check the image model
 
 **Threads & workspace**
 * `!new [name]` — start a fresh Studio thread
@@ -1150,7 +1151,7 @@ async def handle_command(
     if cmd in ("!commands", "/commands"):
         await reply(
             "Commands: !new · !threads · !fork · !rewind · !rename · !project · !files · "
-            "!memory · !remember · !kb · !tools · !approve · !auto · !ask · !research · !task · !export · !skills"
+            "!imagine · !imgstatus · !memory · !remember · !kb · !tools · !approve · !auto · !ask · !research · !task · !export · !skills"
         )
         return
     if cmd in ("!whoami", "/whoami"):
@@ -1553,6 +1554,58 @@ async def handle_command(
             ),
             allowed_mentions=NO_PINGS,
         )
+        return
+
+
+    if cmd in ("!imagine", "/imagine"):
+        prompts, opts, err = parse_imagine_args(arg)
+        if err:
+            await reply(f"⚠️ {err}")
+            return
+        if not prompts:
+            await reply(
+                "Usage: `!imagine <prompt>` — optional flags: `--size WxH` `--steps N` "
+                "`--guidance F` `--seed S` `--neg \"...\"`, or `|` to render several variants."
+            )
+            return
+        if len(prompts) > MAX_IMAGE_BATCH:
+            await reply(f"⚠️ Max {MAX_IMAGE_BATCH} prompts per call (you gave {len(prompts)}).")
+            return
+        status_msg = await message.reply(
+            f"🎨 Rendering {len(prompts)} image(s)…", allowed_mentions=NO_PINGS
+        )
+        try:
+            resp = await studio.render_images(prompts, opts or None)
+        except StudioError as e:
+            await status_msg.edit(content=f"⚠️ Image generation failed: {e.detail[:300]}")
+            return
+        files = files_from_response(resp)
+        if not files:
+            await status_msg.edit(content="⚠️ Studio returned no image data.")
+            return
+        label = " · ".join(f"`{p[:60]}`" for p in prompts)
+        await status_msg.edit(content=f"🎨 {label}", allowed_mentions=NO_PINGS)
+        for i, buf in enumerate(files):
+            buf.seek(0)
+            fname = f"imagine-{int(time.time())}-{i}.png"
+            await message.channel.send(
+                file=discord.File(buf, filename=fname), allowed_mentions=NO_PINGS
+            )
+        return
+
+    if cmd in ("!imgstatus", "/imgstatus"):
+        try:
+            st = await studio.image_status()
+        except StudioError as e:
+            await reply(f"⚠️ Could not check image model status: {e.detail[:300]}")
+            return
+        loaded = st.get("loaded") or st.get("modelLoaded") or st.get("ready")
+        model = st.get("model") or st.get("modelId") or st.get("name") or "unknown"
+        supports_batch = st.get("supportsBatch") or st.get("batch")
+        lines = [f"**Diffusion model:** {model}", f"Loaded: {'✅' if loaded else '❌'}"]
+        if supports_batch is not None:
+            lines.append(f"Batched prompts: {'✅' if supports_batch else '❌'}")
+        await reply("\n".join(lines))
         return
 
     await reply(f"Unknown command `{cmd}`. Try `!help`.")
