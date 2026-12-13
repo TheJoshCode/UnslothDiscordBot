@@ -47,6 +47,8 @@ OS sandbox where the host supports it.
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 import asyncio
 import base64
 import io
@@ -553,6 +555,41 @@ async def read_attachments(
             texts.append(f"[{att.filename}: could not be read]")
     return "\n\n".join(texts), images, raw_images
 
+def files_from_result(result: str) -> list[dict]:
+    """Files Studio reports a tool call created or changed."""
+    _, found, tail = result.rpartition("\n__FILES__:")
+    if not found:
+        return []
+    try:
+        entries = json.loads(tail.split("\n", 1)[0])
+        return [e for e in entries if isinstance(e.get("name"), str)]
+    except (ValueError, TypeError, AttributeError):
+        return []
+
+
+async def send_files(message: discord.Message, session_id: str, files: dict):
+    limit = message.guild.filesize_limit if message.guild else 10_000_000
+    skipped = []
+    for name, size in list(files.items())[:10]:
+        try:
+            if size is not None and size > limit:
+                skipped.append(f"{name} (too large)")
+                continue
+            r = await studio.get(
+                f"/api/inference/sandbox/{quote(session_id, safe='')}/{quote(name)}"
+            )
+            if len(r.content) > limit:
+                skipped.append(f"{name} (too large)")
+                continue
+            await message.channel.send(
+                file=discord.File(io.BytesIO(r.content), filename=os.path.basename(name))
+            )
+        except (StudioError, httpx.HTTPError, discord.HTTPException):
+            log.exception("Could not send file %s", name)
+            skipped.append(f"{name} (failed)")
+    skipped += [f"{name} (10 file cap)" for name in list(files)[10:]]
+    if skipped:
+        await message.channel.send(truncate("⚠️ Not attached: " + ", ".join(skipped)))
 
 # ── Streaming run ──────────────────────────────────────────────────────────────
 @dataclass
@@ -561,6 +598,7 @@ class RunResult:
     tool_calls: list[dict]
     context: Optional[dict]
     status_events: list[str]
+    files: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -569,6 +607,7 @@ class _Collector:
     tool_calls: list[dict] = field(default_factory=list)
     context: Optional[dict] = None
     status_events: list[str] = field(default_factory=list)
+    files: dict = field(default_factory=dict)
 
 
 async def run_agent(
@@ -642,6 +681,10 @@ async def run_agent(
                     {
                         "name": event.get("tool_name"),
                         "id": event.get("tool_call_id"),
+                        "files": {
+                            f["name"]: f.get("size")
+                            for f in files_from_result(str(event.get("result") or ""))
+                        },
                         "result": str(event.get("result") or "")[:4000],
                     }
                 )
@@ -656,7 +699,7 @@ async def run_agent(
                 raise StudioError(
                     "POST", "/v1/chat/completions", 0, str(event.get("message") or event)
                 )
-    return RunResult(col.text, col.tool_calls, col.context, col.status_events)
+    return RunResult(col.text, col.tool_calls, col.context, col.status_events, col.files)
 
 
 # ── Per-conversation state ─────────────────────────────────────────────────────
@@ -859,8 +902,11 @@ async def answer(
     threads[key] = tid
     entries = history[key]
     trim_history(entries)
-    system = system_for(tools)
-
+    system = system_for(
+        tools,
+        extra="To send the user a file, save it in your current working directory. "
+        "It is attached to your reply automatically.",
+    )
     text_content = f"{message.author.display_name}: {prompt}"
     user_content: Any = (
         [{"type": "text", "text": text_content}, *images] if images else text_content
@@ -946,7 +992,7 @@ async def answer(
         for chunk in rest:
             sent = await message.channel.send(chunk, allowed_mentions=NO_PINGS)
             reply_ids.append(sent.id)
-
+        await send_files(message, tid, result.files)
         usage_bits = []
         if result.context:
             usage_bits.append(
