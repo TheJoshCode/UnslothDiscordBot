@@ -14,6 +14,7 @@ behaves like a Studio chat instead of a single-shot chat completion:
   * Deep research runs whose plans are approved automatically
   * Scheduled tasks that run without anyone in Discord
   * No tool approvals: anything Studio pauses on is answered by the bot
+  * Files the agent creates with python/terminal are attached in Discord
   * Image generation from Studio's diffusion models (!imagine), via the images endpoint
   * Export the whole workspace (threads, projects, memory, skills) as JSON
   * Discord threads and voice channel chats are shared conversations: one Studio
@@ -47,8 +48,6 @@ OS sandbox where the host supports it.
 
 from __future__ import annotations
 
-from urllib.parse import quote
-
 import asyncio
 import base64
 import io
@@ -62,6 +61,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import Any, Optional
+from urllib.parse import quote
 
 import discord
 import httpx
@@ -111,6 +111,7 @@ MAX_ATTACHMENT_BYTES = 25_000_000
 MAX_FILE_CHARS = 30_000
 MAX_IMAGES = 4
 MAX_IMAGE_SIDE = 1536
+MAX_SENT_FILES = 10  # files the agent can attach per reply
 NO_PINGS = discord.AllowedMentions.none()
 
 API_TIMEOUT = httpx.Timeout(120.0, connect=15.0)
@@ -555,6 +556,8 @@ async def read_attachments(
             texts.append(f"[{att.filename}: could not be read]")
     return "\n\n".join(texts), images, raw_images
 
+
+# ── Files the agent creates ────────────────────────────────────────────────────
 def files_from_result(result: str) -> list[dict]:
     """Files Studio reports a tool call created or changed."""
     _, found, tail = result.rpartition("\n__FILES__:")
@@ -568,9 +571,10 @@ def files_from_result(result: str) -> list[dict]:
 
 
 async def send_files(message: discord.Message, session_id: str, files: dict):
+    """Download files from the Studio sandbox and attach them in the channel."""
     limit = message.guild.filesize_limit if message.guild else 10_000_000
     skipped = []
-    for name, size in list(files.items())[:10]:
+    for name, size in list(files.items())[:MAX_SENT_FILES]:
         try:
             if size is not None and size > limit:
                 skipped.append(f"{name} (too large)")
@@ -582,14 +586,18 @@ async def send_files(message: discord.Message, session_id: str, files: dict):
                 skipped.append(f"{name} (too large)")
                 continue
             await message.channel.send(
-                file=discord.File(io.BytesIO(r.content), filename=os.path.basename(name))
+                file=discord.File(io.BytesIO(r.content), filename=os.path.basename(name)),
+                allowed_mentions=NO_PINGS,
             )
         except (StudioError, httpx.HTTPError, discord.HTTPException):
             log.exception("Could not send file %s", name)
             skipped.append(f"{name} (failed)")
-    skipped += [f"{name} (10 file cap)" for name in list(files)[10:]]
+    skipped += [f"{name} (file cap)" for name in list(files)[MAX_SENT_FILES:]]
     if skipped:
-        await message.channel.send(truncate("⚠️ Not attached: " + ", ".join(skipped)))
+        await message.channel.send(
+            truncate("⚠️ Not attached: " + ", ".join(skipped)), allowed_mentions=NO_PINGS
+        )
+
 
 # ── Streaming run ──────────────────────────────────────────────────────────────
 @dataclass
@@ -677,14 +685,14 @@ async def run_agent(
                     label = f"🔧 {tool_name}"
                     await on_status(f"{label}: `{detail}`" if detail else label)
             elif kind == "tool_end":
+                # Read the file list before the result is cut short below.
+                if event.get("tool_name") in ("python", "terminal"):
+                    for f in files_from_result(str(event.get("result") or "")):
+                        col.files[f["name"]] = f.get("size")
                 col.tool_calls.append(
                     {
                         "name": event.get("tool_name"),
                         "id": event.get("tool_call_id"),
-                        "files": {
-                            f["name"]: f.get("size")
-                            for f in files_from_result(str(event.get("result") or ""))
-                        },
                         "result": str(event.get("result") or "")[:4000],
                     }
                 )
@@ -770,7 +778,7 @@ HELP_TEXT = """**Unsloth Studio Discord Bot** — same agent as Studio chats.
 
 * Chat: mention me, reply to me, DM me, or just talk in a thread or voice channel chat.
   Threads and voice chats are one shared conversation for everyone in them.
-  Attachments: images, PDF, DOCX, XLSX, text.
+  Attachments: images, PDF, DOCX, XLSX, text. Ask me to make a file and I'll attach it.
 * `!help` · `!commands` · `!clear` · `!whoami`
 * `!imagine <prompt>` — generate image(s) via Studio's diffusion model (`--size WxH` `--steps N` `--guidance F` `--seed S` `--neg "..."`, `|` for variants) · `!imgstatus` — check the image model
 
@@ -907,6 +915,7 @@ async def answer(
         extra="To send the user a file, save it in your current working directory. "
         "It is attached to your reply automatically.",
     )
+
     text_content = f"{message.author.display_name}: {prompt}"
     user_content: Any = (
         [{"type": "text", "text": text_content}, *images] if images else text_content
@@ -992,7 +1001,9 @@ async def answer(
         for chunk in rest:
             sent = await message.channel.send(chunk, allowed_mentions=NO_PINGS)
             reply_ids.append(sent.id)
+
         await send_files(message, tid, result.files)
+
         usage_bits = []
         if result.context:
             usage_bits.append(
