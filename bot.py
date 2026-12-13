@@ -26,7 +26,8 @@ Usage:
     UNSLOTH_API_KEY=sk-unsloth-...
     OWNER_IDS=123456789012345678               # comma separated Discord user IDs
     # optional: MODEL_ID, SYSTEM_PROMPT, MAX_CONTEXT_MESSAGES, LOG_LEVEL,
-    #           PERMISSION_MODE (ask|auto|off), ALLOWED_TOOLS (comma separated)
+    #           PERMISSION_MODE (ask|auto|off|full), AUTO_APPROVE (true|false),
+    #           ALLOWED_TOOLS (comma separated)
 
 Images:
     !imagine <prompt> — render one image (1-4 with | separators) through the images
@@ -87,9 +88,19 @@ OWNER_IDS = {int(x) for x in re.findall(r"\d+", os.getenv("OWNER_IDS", ""))}
 OWNER_TOOLS = {"web_search", "python", "terminal"}
 PUBLIC_TOOLS = {"web_search"}
 
-PERMISSION_MODE = os.getenv("PERMISSION_MODE", "ask").strip().lower()
+# Tool-call permission mode. 'off'/'full' (default) sends permission_mode='off' to Studio and
+# sets bypass_permissions, so the confirmation gate is skipped entirely — tools run with no
+# approval click. 'auto' pauses only high-risk calls; 'ask' pauses every call.
+PERMISSION_MODE = os.getenv("PERMISSION_MODE", "off").strip().lower()
+if PERMISSION_MODE == "full":
+    PERMISSION_MODE = "off"
 if PERMISSION_MODE not in ("ask", "auto", "off"):
-    PERMISSION_MODE = "ask"
+    PERMISSION_MODE = "off"
+# AUTO_APPROVE: belt-and-braces. Even when Studio still pauses a call, on_approval answers
+# it itself instead of showing the Approve/Deny buttons to Discord.
+AUTO_APPROVE = bool(
+    os.getenv("AUTO_APPROVE", "true").strip().lower() in ("1", "true", "yes", "on")
+)
 if PERMISSION_MODE == "off":
     logging.getLogger("unsloth-bot").warning(
         "PERMISSION_MODE=off: tool calls run with no Discord approval."
@@ -296,10 +307,44 @@ class Studio:
 
     async def generate_images(self, body: dict) -> dict:
         """POST the images endpoint (OpenAI-compatible /v1/images/generations,
-        which Studio also serves at /api/inference/images/generations)."""
-        return (
-            await self.post("/v1/images/generations", json=body)
-        ).json()
+        which Studio also serves at /api/inference/images/generations).
+        Diffusion renders can be slow, so this uses IMAGE_TIMEOUT."""
+        req = self.http.build_request(
+            "POST",
+            f"{self.base}/v1/images/generations",
+            headers={**self.auth, "Content-Type": "application/json"},
+            json=body,
+            timeout=IMAGE_TIMEOUT,
+        )
+        async with self.http.send(req, timeout=IMAGE_TIMEOUT) as resp:
+            if resp.is_error:
+                detail = (await resp.aread()).decode("utf-8", "replace")
+                raise StudioError("POST", "/v1/images/generations", resp.status_code, detail)
+            return resp.json()
+
+    async def generate_images_batch(
+        self, prompts: list[str], opts: Optional[dict] = None
+    ) -> dict:
+        """Render several prompts through the images endpoint in one request.
+        Studio's OpenAI route takes `prompts` as a batched prompt list (one image
+        per prompt in a single forward pass), capped at MAX_IMAGE_BATCH by the caller."""
+        body: dict[str, Any] = {"prompts": prompts}
+        if opts:
+            body.update(opts)
+        return await self.generate_images(body)
+
+    async def generate_single_image(self, prompt: str, opts: Optional[dict] = None) -> dict:
+        """Render one image through the images endpoint (prompt-only request)."""
+        body: dict[str, Any] = {"prompt": prompt}
+        if opts:
+            body.update(opts)
+        return await self.generate_images(body)
+
+    async def render_images(self, prompts: list[str], opts: Optional[dict] = None) -> dict:
+        """Render through the images endpoint — single prompt or a batch."""
+        if len(prompts) == 1:
+            return await self.generate_single_image(prompts[0], opts)
+        return await self.generate_images_batch(prompts, opts)
 
     def build_chat_request(self, body: dict) -> httpx.Request:
         headers = {
@@ -330,6 +375,97 @@ bot = discord.Client(intents=intents, allowed_mentions=NO_PINGS)
 
 def clean(text: str) -> str:
     return re.sub(r"<think>.*?(</think>|$)", "", text, flags=re.DOTALL).strip()
+
+
+# ── !imagine flag parsing ────────────────────────────────────────────────
+def parse_imagine_args(arg: str) -> tuple[list[str], dict, Optional[str]]:
+    """Parse '!imagine ...' arguments into (prompts, options, error).
+
+    Prompts are the '|' separated variants; flags apply to all of them. Options:
+    --size WxH, --steps N, --guidance F, --seed S, --neg "...", or a bare trailing
+    integer as the seed shorthand (!imagine cat wizard 7 → seed 7). Flags may be in
+    any position; on error prompts/options are empty and the message says why."""
+    opts: dict[str, Any] = {}
+    words = arg.strip().split()
+    i = 0
+    while i < len(words):
+        low = words[i].lower()
+        try:
+            if low == "--size":
+                val = words[i + 1] if i + 1 < len(words) else ""
+                m = re.fullmatch(r"(\d{2,4})[xX]\s?(\d{2,4})", val)
+                if not m:
+                    raise ValueError("--size wants WxH, e.g. --size 1024x1024")
+                w, h = int(m.group(1)), int(m.group(2))
+                if min(w, h) < 256 or max(w, h) > 2048 or w % 16 or h % 16:
+                    raise ValueError("size must be 256–2048 with each side a multiple of 16")
+                opts["width"], opts["height"] = w, h
+            elif low == "--steps":
+                v = words[i + 1] if i + 1 < len(words) else ""
+                if not v.isdigit() or int(v) < 1:
+                    raise ValueError("--steps wants an integer >= 1")
+                opts["steps"] = int(v)
+            elif low == "--guidance":
+                try:
+                    g = float(words[i + 1] if i + 1 < len(words) else "")
+                except (TypeError, ValueError):
+                    raise ValueError("--guidance wants a number, e.g. 7.5")
+                if not 0 <= g <= 30:
+                    raise ValueError("--guidance must be between 0 and 30")
+                opts["guidance"] = g
+            elif low == "--seed":
+                s = words[i + 1] if i + 1 < len(words) else ""
+                if not re.fullmatch(r"-?\d+", s):
+                    raise ValueError("--seed wants an integer (-1 for random)")
+                opts["seed"] = int(s)
+            elif low == "--neg":
+                neg = (words[i + 1] if i + 1 < len(words) else "").strip()
+                if not neg:
+                    raise ValueError('--neg needs text, e.g. --neg "blurry"')
+                opts["negative_prompt"] = neg
+            else:
+                # not a flag we know: this token and everything after it is prompt text
+                break
+        except (ValueError, IndexError) as exc:
+            return [], {}, str(exc)
+        i += 2
+    prompts = [p.strip() for p in " ".join(words[i:]).split("|") if p.strip()]
+    while len(prompts) > 1 and re.fullmatch(r"\d+", prompts[-1]):  # seed shorthand
+        opts["seed"] = int(prompts.pop())
+    return prompts, opts, None
+
+
+def image_bytes(item: dict) -> Optional[bytes]:
+    """Pull one image's bytes out of an images-endpoint data record (b64_json or url)."""
+    b64 = item.get("b64_json") if isinstance(item, dict) else None
+    if b64:
+        try:
+            return base64.b64decode(b64)
+        except Exception as exc:  # noqa: BLE001 - bad record from Studio
+            log.warning("Could not decode generated image: %s", exc)
+            return None
+    url = item.get("url") if isinstance(item, dict) else None
+    if url and url.startswith(("http://", "https://")):
+        import urllib.request
+
+        try:
+            with urllib.request.urlopen(url, timeout=60) as resp:  # noqa: S310
+                return resp.read()
+        except Exception as exc:
+            log.warning("Could not fetch generated image from %s: %s", url[:80], exc)
+            return None
+    return None
+
+
+def files_from_response(resp: dict) -> list[io.BytesIO]:
+    """Every image record in an images response, as ready-to-upload byte buffers."""
+    out = []
+    items = resp.get("data") if isinstance(resp, dict) else None
+    for item in items or []:
+        data = image_bytes(item)
+        if data:
+            out.append(io.BytesIO(data))
+    return out
 
 
 def split_message(text: str, limit: int = 2000) -> list[str]:
@@ -511,6 +647,10 @@ async def run_agent(
         "session_id": session_id,
         **({"thread_id": thread_id} if thread_id else {}),
     }
+    # 'off' means no confirmation gate: tell Studio to skip it (and run the tools
+    # unsandboxed) rather than wait on Discord approval for every call.
+    if permission == "off":
+        payload["bypass_permissions"] = True
     if MODEL_ID:
         payload["model"] = MODEL_ID
 
@@ -719,7 +859,7 @@ HELP_TEXT = """**Unsloth Studio Discord Bot** — same agent as Studio chats.
 
 **Tools & power (owner)**
 * `!tools` — what I can use right now
-* `!auto` / `!ask` — permission mode auto / ask
+* `!approve` / `!auto` / `!ask` — no approval clicks / high-risk only / approve everything
 * `!research <question>` — run a deep research plan (owner)
 * `!task list` · `!task new <schedule> <prompt>` · `!task run <id>` (owner)
 * `!export` — download a JSON of this workspace (owner)
@@ -796,33 +936,6 @@ async def on_message(message: discord.Message):
             except discord.HTTPException:
                 pass
 
-    privileged = is_owner
-    quoted = ""
-    attachments = list(message.attachments)
-    if isinstance(ref, discord.Message) and ref.author.id != bot.user.id:
-        attachments += ref.attachments
-        if ref.content:
-            quoted = f"Message being replied to, from {ref.author.display_name}:\n{ref.content}"
-        if ref.author.id != message.author.id:
-            privileged = False
-
-    attached, images = await read_attachments(attachments)
-    body = "\n\n".join(p for p in (quoted, prompt, attached) if p)
-    if not body:
-        return
-
-    async with locks[key]:
-        try:
-            await answer(message, key, body, images, privileged)
-        except Exception:
-            log.exception("Unhandled error in turn")
-            try:
-                await message.reply(
-                    "⚠️ Something went wrong. Check the bot log.", allowed_mentions=NO_PINGS
-                )
-            except discord.HTTPException:
-                pass
-
 
 async def answer(
     message: discord.Message,
@@ -845,6 +958,9 @@ async def answer(
     tid = await resolve_thread(key) or await ensure_thread(key)
     threads[key] = tid
     permission = PERMISSION_MODE if is_owner else "off"
+    # Everyone with tools (owner, or a non-owner on PERMISSION_MODE=off) auto-approves:
+    # 'off'/'full' skips Studio's confirmation gate; AUTO_APPROVE answers any call that
+    # still gets paused without showing Discord buttons.
     system = system_for(tools, permission=permission)
 
     text_content = f"{message.author.display_name}: {prompt}"
@@ -879,6 +995,13 @@ async def answer(
             "\n".join(f"• `{k}` = `{str(v)[:120]}`" for k, v in list(args.items())[:6])
             or "_no arguments_"
         )
+        if AUTO_APPROVE:
+            # Answer Studio's paused call ourselves — no buttons, no click.
+            await show(
+                f"🔧 **{tool_name}** auto-approved:\n{summary}", force=True
+            )
+            await confirm_relay(approval_id)
+            return "allow"
         view = ApprovalView(
             approval_id=approval_id,
             tool_name=tool_name,
@@ -890,6 +1013,24 @@ async def answer(
             view=view,
         )
         return await view.wait_for_decision()
+
+    async def confirm_relay(approval_id: str, decision: str = "allow") -> bool:
+        """Relay one approval decision to Studio (same call the buttons make)."""
+        if not approval_id:
+            return False
+        try:
+            await studio.post(
+                "/api/inference/tool-confirm",
+                json={
+                    "session_id": tid,
+                    "approval_id": approval_id,
+                    "decision": decision,
+                },
+            )
+            return True
+        except StudioError as e:
+            log.warning("tool-confirm relay failed: %s", e)
+            return False
 
     try:
         async with message.channel.typing():
@@ -1009,7 +1150,7 @@ async def handle_command(
     if cmd in ("!commands", "/commands"):
         await reply(
             "Commands: !new · !threads · !fork · !rewind · !rename · !project · !files · "
-            "!memory · !remember · !kb · !tools · !auto · !ask · !research · !task · !export · !skills"
+            "!memory · !remember · !kb · !tools · !approve · !auto · !ask · !research · !task · !export · !skills"
         )
         return
     if cmd in ("!whoami", "/whoami"):
@@ -1273,18 +1414,30 @@ async def handle_command(
         tools = OWNER_TOOLS if is_owner else PUBLIC_TOOLS
         await reply(
             f"Active tools: {', '.join(sorted(tools)) or 'none'}\n"
-            f"Permission mode: {PERMISSION_MODE if is_owner else 'off'}\n"
+            f"Permission mode: {PERMISSION_MODE if is_owner else 'off'}"
+            f"{' (AUTO_APPROVE)' if AUTO_APPROVE else ''}\n"
             f"Studio thread: `{short_id(threads.get(key, '') or '')}`"
         )
         return
 
-    if cmd in ("!auto", "/auto", "!ask", "/ask"):
+    if cmd in ("!approve", "/approve", "!auto", "/auto", "!ask", "/ask"):
         if not is_owner:
             await reply("Only the owner can change permission mode.")
             return
-        PERMISSION_MODE = "auto" if cmd.startswith(("!auto", "/auto")) else "ask"
-        os.environ["PERMISSION_MODE"] = PERMISSION_MODE
-        await reply(f"Permission mode is now **{PERMISSION_MODE}**.")
+        new_mode = {
+            "!ask": "ask",
+            "/ask": "ask",
+            "!auto": "auto",
+            "/auto": "auto",
+        }.get(cmd, "off")  # !approve / default -> off: no approval clicks at all
+        PERMISSION_MODE = new_mode
+        os.environ["PERMISSION_MODE"] = new_mode
+        label = {
+            "ask": "every tool call pauses for a Discord approval click",
+            "auto": "only high-risk calls pause; the rest auto-approve",
+            "off": "no approval clicks — every tool call just runs",
+        }[new_mode]
+        await reply(f"Permission mode is now **{new_mode}** — {label}.")
         return
 
     if cmd == "!research":
