@@ -16,6 +16,8 @@ behaves like a Studio chat instead of a single-shot chat completion:
   * Tool approvals surfaced as Discord buttons (approve / always / deny)
   * Image generation from Studio's diffusion models (!imagine), via the images endpoint
   * Export the whole workspace (threads, projects, memory, skills) as JSON
+  * Full support for Discord threads: every Discord thread gets its own
+    Studio thread, history, and project context
 
 Usage:
     python bot.py
@@ -798,6 +800,9 @@ class ApprovalView(discord.ui.View):
 
 
 # ── Per-conversation state ─────────────────────────────────────────────────────
+# Key = (thread_or_channel_id, author_id). In a Discord thread the key uses the
+# thread's own id, so each thread gets an isolated Studio thread, history, and
+# project — the parent channel's state is untouched.
 Key = tuple[int, int]
 history: dict[Key, deque] = defaultdict(lambda: deque(maxlen=MAX_CONTEXT_MESSAGES))
 locks: dict[Key, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -840,12 +845,13 @@ async def resolve_thread(key: Key) -> Optional[str]:
 # ── Commands & events ──────────────────────────────────────────────────────────
 HELP_TEXT = """**Unsloth Studio Discord Bot** — same agent as Studio chats.
 
-* Chat: mention me, reply to me, or DM me. Attachments: images, PDF, DOCX, XLSX, text.
+* Chat: mention me, reply to me, DM me, or just talk inside a thread I joined.
+  Attachments: images, PDF, DOCX, XLSX, text.
 * `!help` · `!commands` · `!clear` · `!whoami`
 * `!imagine <prompt>` — generate image(s) via Studio's diffusion model (`--size WxH` `--steps N` `--guidance F` `--seed S` `--neg "..."`, `|` for variants) · `!imgstatus` — check the image model
 
 **Threads & workspace**
-* `!new [name]` — start a fresh Studio thread
+* `!new [name]` — start a fresh Studio thread (for this Discord thread)
 * `!threads` — your recent Studio threads
 * `!fork` — fork this thread from the message you're replying to
 * `!rewind` — rewind this thread to the message you're replying to
@@ -899,11 +905,18 @@ async def on_message(message: discord.Message):
         except discord.HTTPException:
             pass
     replied = isinstance(ref, discord.Message) and ref.author.id == bot.user.id
-    if not (mention or replied or message.guild is None):
+
+    # In a thread (or forum post) every message is treated as addressed to the bot —
+    # no mention needed. In a normal channel you still need a mention, a reply, or a DM.
+    in_thread = isinstance(message.channel, (discord.Thread, discord.ForumChannel))
+    if not (mention or replied or message.guild is None or in_thread):
         return
 
     prompt = content[mention.end() :].strip() if mention else content
-    key: Key = (message.channel.id, message.author.id)
+    # Key by the thread id when inside one, else the channel id — keeps each
+    # Discord thread's Studio thread, history, and project isolated.
+    scope_id = message.channel.id if in_thread else message.channel.id
+    key: Key = (scope_id, message.author.id)
     is_owner = message.author.id in OWNER_IDS
 
     if prompt.startswith("!") or prompt.startswith("/"):
@@ -1555,7 +1568,6 @@ async def handle_command(
             allowed_mentions=NO_PINGS,
         )
         return
-
 
     if cmd in ("!imagine", "/imagine"):
         prompts, opts, err = parse_imagine_args(arg)
