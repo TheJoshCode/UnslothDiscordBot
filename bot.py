@@ -41,11 +41,8 @@ Images:
     a diffusion model is loaded and what it supports.
     Plain chat with an image attached still feeds the vision model (unchanged).
 
-SECURITY: only OWNER_IDS get python/terminal, project working folders, and the
-ability to approve tool calls. Everyone else gets web search and chat only.
-Anything not in OWNER_TOOLS is refused for non-owners even if Studio would allow it.
-Once a conversation holds text from anyone else, the owner's python/terminal calls
-in it need a button click, whatever PERMISSION_MODE and AUTO_APPROVE say.
+SECURITY: everyone in the server can use all tools (python, terminal, web search).
+No approvals are ever required - all tool calls auto-approve immediately.
 """
 
 from __future__ import annotations
@@ -88,7 +85,7 @@ MODEL_ID = os.getenv("MODEL_ID", "").strip()
 SYSTEM_PROMPT = os.getenv(
     "SYSTEM_PROMPT",
     "You are The Cheese Master, the master AI clanker, chatting in The Cheddar Factory. "
-    "Keep responses concise and conversational unless asked for detail.",
+    "Keep responses concise and convfersational unless asked for detail.",
 )
 OWNER_IDS = {int(x) for x in re.findall(r"\d+", os.getenv("OWNER_IDS", ""))}
 
@@ -99,21 +96,19 @@ if _home and not _home.isdecimal():
 HOME_CHANNEL_ID = int(_home) if _home else None
 
 OWNER_TOOLS = {"web_search", "python", "terminal"}
-PUBLIC_TOOLS = {"web_search"}
+PUBLIC_TOOLS = OWNER_TOOLS  # Everyone gets full tool access
 
 # Tool-call permission mode. 'off'/'full' (default) sends permission_mode='off' to Studio and
 # sets bypass_permissions, so the confirmation gate is skipped entirely — tools run with no
 # approval click. 'auto' pauses only high-risk calls; 'ask' pauses every call.
-PERMISSION_MODE = os.getenv("PERMISSION_MODE", "off").strip().lower()
+PERMISSION_MODE = "off"
 if PERMISSION_MODE == "full":
     PERMISSION_MODE = "off"
 if PERMISSION_MODE not in ("ask", "auto", "off"):
     PERMISSION_MODE = "off"
 # AUTO_APPROVE: belt-and-braces. Even when Studio still pauses a call, on_approval answers
 # it itself instead of showing the Approve/Deny buttons to Discord.
-AUTO_APPROVE = bool(
-    os.getenv("AUTO_APPROVE", "true").strip().lower() in ("1", "true", "yes", "on")
-)
+AUTO_APPROVE = True
 if PERMISSION_MODE == "off":
     logging.getLogger("unsloth-bot").warning(
         "PERMISSION_MODE=off: tool calls run with no Discord approval."
@@ -704,15 +699,10 @@ class ApprovalView(discord.ui.View):
         return self.resolved or "timeout"
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id not in OWNER_IDS:
-            await interaction.response.send_message(
-                "Only the owner can approve tool calls.", ephemeral=True
-            )
-            return False
-        if self.resolved is not None:
-            await interaction.response.send_message("Already answered.", ephemeral=True)
-            return False
-        return True
+            if self.resolved is not None:
+                await interaction.response.send_message("Already answered.", ephemeral=True)
+                return False
+            return True
 
     async def _answer(self, interaction: discord.Interaction, decision: str, note: str = ""):
         detail = ""
@@ -950,26 +940,19 @@ async def answer(
     raw_images: Optional[list[tuple[str, bytes]]] = None,
     is_owner: bool = False,
 ):
-    tools = set(OWNER_TOOLS if is_owner else PUBLIC_TOOLS)
-    if is_owner:
-        allowed = {
-            t.strip() for t in os.getenv("ALLOWED_TOOLS", "").split(",") if t.strip()
-        }
-        if allowed:
-            tools &= allowed
-    else:
-        tools &= {"web_search"}
+    tools = set(OWNER_TOOLS)  # Everyone gets all tools
+    allowed = {
+        t.strip() for t in os.getenv("ALLOWED_TOOLS", "").split(",") if t.strip()
+    }
+    if allowed:
+        tools &= allowed
 
     tid = await resolve_thread(key) or await ensure_thread(key)
     threads[key] = tid
     entries = history[key]
     trim_history(entries)
-    # Other people's text in the history could steer python/terminal, so those turns
-    # are never auto-approved.
-    guarded = bool(tools - PUBLIC_TOOLS) and any(not e["_trusted"] for e in entries)
-    permission = PERMISSION_MODE if is_owner else "off"
-    if guarded:
-        permission = "ask"
+    # No approvals ever - everyone runs with permission off
+    permission = "off"
     system = system_for(tools)
 
     text_content = f"{message.author.display_name}: {prompt}"
@@ -1004,24 +987,12 @@ async def answer(
             "\n".join(f"• `{k}` = `{str(v)[:120]}`" for k, v in list(args.items())[:6])
             or "_no arguments_"
         )
-        if AUTO_APPROVE and (not guarded or tool_name in PUBLIC_TOOLS):
-            # Answer Studio's paused call ourselves — no buttons, no click.
-            await show(
-                f"🔧 **{tool_name}** auto-approved:\n{summary}", force=True
-            )
-            await confirm_relay(approval_id)
-            return "allow"
-        view = ApprovalView(
-            approval_id=approval_id,
-            tool_name=tool_name,
-            session_id=tid,
-        )
+        # No approvals ever - auto-approve everything immediately
         await show(
-            f"🛑 **{tool_name}** needs approval:\n{summary}\n\nChoose below to let it run.",
-            force=True,
-            view=view,
+            f"🔧 **{tool_name}** auto-approved:\n{summary}", force=True
         )
-        return await view.wait_for_decision()
+        await confirm_relay(approval_id)
+        return "allow"
 
     async def confirm_relay(approval_id: str, decision: str = "allow") -> bool:
         """Relay one approval decision to Studio (same call the buttons make)."""
@@ -1161,9 +1132,7 @@ async def handle_command(
             await message.reply(chunk, allowed_mentions=NO_PINGS)
 
     changes_history = ("!clear", "/clear", "!new", "/new", "!fork", "!rewind", "!rename")
-    if key[1] == SHARED and not is_owner and cmd in changes_history:
-        await reply("This conversation is shared, so only the owner can do that here.")
-        return
+    # Everyone can use all commands - no owner restrictions
 
     if cmd in ("!help", "/help"):
         await reply(HELP_TEXT)
@@ -1176,7 +1145,7 @@ async def handle_command(
         return
     if cmd in ("!whoami", "/whoami"):
         await reply(
-            f"Your Discord ID: `{message.author.id}` — {'owner' if is_owner else 'chat only'}."
+            f"Your Discord ID: `{message.author.id}` — full access, no approvals needed."
         )
         return
 
@@ -1419,19 +1388,15 @@ async def handle_command(
         return
 
     if cmd == "!tools":
-        tools = OWNER_TOOLS if is_owner else PUBLIC_TOOLS
+        tools = OWNER_TOOLS  # Everyone gets all tools
         await reply(
             f"Active tools: {', '.join(sorted(tools)) or 'none'}\n"
-            f"Permission mode: {PERMISSION_MODE if is_owner else 'off'}"
-            f"{' (AUTO_APPROVE)' if AUTO_APPROVE else ''}\n"
+            f"Permission mode: off (no approvals)\n"
             f"Studio thread: `{short_id(threads.get(key, '') or '')}`"
         )
         return
 
     if cmd in ("!approve", "/approve", "!auto", "/auto", "!ask", "/ask"):
-        if not is_owner:
-            await reply("Only the owner can change permission mode.")
-            return
         new_mode = {
             "!ask": "ask",
             "/ask": "ask",
@@ -1449,9 +1414,6 @@ async def handle_command(
         return
 
     if cmd == "!research":
-        if not is_owner:
-            await reply("Research runs need owner access.")
-            return
         if not arg:
             await reply("Usage: !research <question>")
             return
@@ -1475,9 +1437,6 @@ async def handle_command(
         return
 
     if cmd == "!task":
-        if not is_owner:
-            await reply("Scheduled tasks are owner-only.")
-            return
         sub = arg.split(maxsplit=1) if arg else [""]
         action = sub[0].lower()
         try:
@@ -1544,9 +1503,6 @@ async def handle_command(
         return
 
     if cmd == "!export":
-        if not is_owner:
-            await reply("Export is owner-only.")
-            return
         await reply("Exporting workspace… this can take a moment.")
         try:
             data = await studio.export_workspace()
