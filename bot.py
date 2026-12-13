@@ -28,6 +28,8 @@ Usage:
     UNSLOTH_BASE_URL=http://localhost:8888     # no /v1 needed
     UNSLOTH_API_KEY=sk-unsloth-...
     OWNER_IDS=123456789012345678               # comma separated Discord user IDs
+    HOME_CHANNEL_ID=123456789012345678         # optional: only respond in this channel
+                                               # and its threads (no DMs). Empty = anywhere.
     # optional: MODEL_ID, SYSTEM_PROMPT, MAX_CONTEXT_MESSAGES, LOG_LEVEL,
     #           PERMISSION_MODE (ask|auto|off|full), AUTO_APPROVE (true|false),
     #           ALLOWED_TOOLS (comma separated)
@@ -89,6 +91,12 @@ SYSTEM_PROMPT = os.getenv(
     "Keep responses concise and conversational unless asked for detail.",
 )
 OWNER_IDS = {int(x) for x in re.findall(r"\d+", os.getenv("OWNER_IDS", ""))}
+
+# A typo here must not silently open the bot to every channel, so it stops startup.
+_home = os.getenv("HOME_CHANNEL_ID", "").strip().strip('"')
+if _home and not _home.isdecimal():
+    raise SystemExit("HOME_CHANNEL_ID must be a single numeric channel ID")
+HOME_CHANNEL_ID = int(_home) if _home else None
 
 OWNER_TOOLS = {"web_search", "python", "terminal"}
 PUBLIC_TOOLS = {"web_search"}
@@ -858,6 +866,7 @@ async def on_ready():
         MODEL_ID or "default",
         PERMISSION_MODE,
     )
+    log.info("Home channel: %s", HOME_CHANNEL_ID or "<none — responds anywhere>")
     log.info("Owners: %s", OWNER_IDS or "<none — nobody gets tools>")
     try:
         await studio.get("/api/health")
@@ -865,9 +874,20 @@ async def on_ready():
         log.warning("Studio health check failed: %s", e)
 
 
+def in_home(channel) -> bool:
+    """True for the home channel and threads (or forum posts) under it."""
+    if HOME_CHANNEL_ID is None:
+        return True
+    if channel.id == HOME_CHANNEL_ID:
+        return True
+    return isinstance(channel, discord.Thread) and channel.parent_id == HOME_CHANNEL_ID
+
+
 @bot.event
 async def on_message(message: discord.Message):
     if bot.user is None or message.author.bot or message.author.id == bot.user.id:
+        return
+    if not in_home(message.channel):
         return
 
     content = message.content.strip()
