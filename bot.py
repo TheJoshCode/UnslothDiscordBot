@@ -123,7 +123,7 @@ NO_PINGS = discord.AllowedMentions.none()
 API_TIMEOUT = httpx.Timeout(120.0, connect=15.0)
 STREAM_TIMEOUT = httpx.Timeout(1800.0, connect=30.0)
 IMAGE_TIMEOUT = httpx.Timeout(900.0, connect=30.0)
-MAX_IMAGE_BATCH = 4
+MAX_IMAGE_BATCH = 4  # prompts per !imagine
 
 log = logging.getLogger("unsloth-bot")
 logging.basicConfig(
@@ -311,45 +311,17 @@ class Studio:
         return await self.json("/api/inference/images/status")
 
     async def generate_images(self, body: dict) -> dict:
-        """POST the images endpoint (OpenAI-compatible /v1/images/generations,
-        which Studio also serves at /api/inference/images/generations).
-        Diffusion renders can be slow, so this uses IMAGE_TIMEOUT."""
-        req = self.http.build_request(
-            "POST",
-            f"{self.base}/v1/images/generations",
-            headers={**self.auth, "Content-Type": "application/json"},
-            json=body,
+        """POST the OpenAI-compatible /v1/images/generations endpoint: one prompt per
+        request, returned inline as base64. Renders are slow, so IMAGE_TIMEOUT."""
+        r = await self.http.post(
+            self._url("/v1/images/generations"),
+            headers=self.auth,
+            json={**body, "response_format": "b64_json"},
             timeout=IMAGE_TIMEOUT,
         )
-        async with self.http.send(req, timeout=IMAGE_TIMEOUT) as resp:
-            if resp.is_error:
-                detail = (await resp.aread()).decode("utf-8", "replace")
-                raise StudioError("POST", "/v1/images/generations", resp.status_code, detail)
-            return resp.json()
-
-    async def generate_images_batch(
-        self, prompts: list[str], opts: Optional[dict] = None
-    ) -> dict:
-        """Render several prompts through the images endpoint in one request.
-        Studio's OpenAI route takes `prompts` as a batched prompt list (one image
-        per prompt in a single forward pass), capped at MAX_IMAGE_BATCH by the caller."""
-        body: dict[str, Any] = {"prompts": prompts}
-        if opts:
-            body.update(opts)
-        return await self.generate_images(body)
-
-    async def generate_single_image(self, prompt: str, opts: Optional[dict] = None) -> dict:
-        """Render one image through the images endpoint (prompt-only request)."""
-        body: dict[str, Any] = {"prompt": prompt}
-        if opts:
-            body.update(opts)
-        return await self.generate_images(body)
-
-    async def render_images(self, prompts: list[str], opts: Optional[dict] = None) -> dict:
-        """Render through the images endpoint — single prompt or a batch."""
-        if len(prompts) == 1:
-            return await self.generate_single_image(prompts[0], opts)
-        return await self.generate_images_batch(prompts, opts)
+        if r.is_error:
+            raise StudioError("POST", "/v1/images/generations", r.status_code, r.text)
+        return r.json()
 
     def build_chat_request(self, body: dict) -> httpx.Request:
         headers = {
@@ -386,91 +358,70 @@ def clean(text: str) -> str:
 def parse_imagine_args(arg: str) -> tuple[list[str], dict, Optional[str]]:
     """Parse '!imagine ...' arguments into (prompts, options, error).
 
-    Prompts are the '|' separated variants; flags apply to all of them. Options:
-    --size WxH, --steps N, --guidance F, --seed S, --neg "...", or a bare trailing
-    integer as the seed shorthand (!imagine cat wizard 7 → seed 7). Flags may be in
-    any position; on error prompts/options are empty and the message says why."""
+    Prompts are the '|' separated variants; flags apply to all of them and may be
+    anywhere. A bare number at the very end is the seed shorthand."""
     opts: dict[str, Any] = {}
-    words = arg.strip().split()
-    i = 0
-    while i < len(words):
-        low = words[i].lower()
-        try:
-            if low == "--size":
-                val = words[i + 1] if i + 1 < len(words) else ""
-                m = re.fullmatch(r"(\d{2,4})[xX]\s?(\d{2,4})", val)
-                if not m:
-                    raise ValueError("--size wants WxH, e.g. --size 1024x1024")
-                w, h = int(m.group(1)), int(m.group(2))
-                if min(w, h) < 256 or max(w, h) > 2048 or w % 16 or h % 16:
-                    raise ValueError("size must be 256–2048 with each side a multiple of 16")
-                opts["width"], opts["height"] = w, h
-            elif low == "--steps":
-                v = words[i + 1] if i + 1 < len(words) else ""
-                if not v.isdigit() or int(v) < 1:
-                    raise ValueError("--steps wants an integer >= 1")
-                opts["steps"] = int(v)
-            elif low == "--guidance":
-                try:
-                    g = float(words[i + 1] if i + 1 < len(words) else "")
-                except (TypeError, ValueError):
-                    raise ValueError("--guidance wants a number, e.g. 7.5")
-                if not 0 <= g <= 30:
-                    raise ValueError("--guidance must be between 0 and 30")
-                opts["guidance"] = g
-            elif low == "--seed":
-                s = words[i + 1] if i + 1 < len(words) else ""
-                if not re.fullmatch(r"-?\d+", s):
-                    raise ValueError("--seed wants an integer (-1 for random)")
-                opts["seed"] = int(s)
-            elif low == "--neg":
-                neg = (words[i + 1] if i + 1 < len(words) else "").strip()
-                if not neg:
-                    raise ValueError('--neg needs text, e.g. --neg "blurry"')
-                opts["negative_prompt"] = neg
-            else:
-                # not a flag we know: this token and everything after it is prompt text
-                break
-        except (ValueError, IndexError) as exc:
-            return [], {}, str(exc)
-        i += 2
-    prompts = [p.strip() for p in " ".join(words[i:]).split("|") if p.strip()]
-    while len(prompts) > 1 and re.fullmatch(r"\d+", prompts[-1]):  # seed shorthand
-        opts["seed"] = int(prompts.pop())
+    # Phones often turn typed quotes into curly ones.
+    arg = arg.strip().replace("\u201c", '"').replace("\u201d", '"').replace("\u2014", "--")
+    flag = re.compile(r'(?<!\S)--(size|steps|guidance|seed|neg)(?!\S)(?:\s+("[^"]*"|(?!--)[^\s|]+))?', re.I)
+    for m in flag.finditer(arg):
+        name, value = m.group(1).lower(), (m.group(2) or "").strip('"').strip()
+        if name == "size":
+            size = re.fullmatch(r"(\d{3,4})[xX](\d{3,4})", value)
+            if not size:
+                return [], {}, "--size wants WxH, e.g. --size 1024x1024"
+            w, h = int(size.group(1)), int(size.group(2))
+            if min(w, h) < 256 or max(w, h) > 2048 or w % 16 or h % 16:
+                return [], {}, "size must be 256–2048 with each side a multiple of 16"
+            opts["width"], opts["height"] = w, h
+        elif name == "steps":
+            if not value.isdecimal() or not 1 <= int(value) <= 100:
+                return [], {}, "--steps wants a whole number from 1 to 100"
+            opts["steps"] = int(value)
+        elif name == "guidance":
+            try:
+                g = float(value)
+            except ValueError:
+                return [], {}, "--guidance wants a number, e.g. 7.5"
+            if not 0 <= g <= 20:
+                return [], {}, "--guidance must be between 0 and 20"
+            opts["guidance"] = g
+        elif name == "seed":
+            if not re.fullmatch(r"-1|\d+", value):
+                return [], {}, "--seed wants a whole number (-1 for random)"
+            opts["seed"] = int(value)
+        else:
+            if not value:
+                return [], {}, '--neg needs text, e.g. --neg "blurry, low quality"'
+            opts["negative_prompt"] = value
+    rest = " ".join(flag.sub(" ", arg).split())
+    shorthand = re.fullmatch(r"(.*\S)\s+(\d+)", rest)
+    if shorthand and "seed" not in opts:
+        rest, opts["seed"] = shorthand.group(1).rstrip(" |"), int(shorthand.group(2))
+    prompts = [p.strip() for p in rest.split("|") if p.strip()]
     return prompts, opts, None
 
 
-def image_bytes(item: dict) -> Optional[bytes]:
-    """Pull one image's bytes out of an images-endpoint data record (b64_json or url)."""
-    b64 = item.get("b64_json") if isinstance(item, dict) else None
-    if b64:
-        try:
-            return base64.b64decode(b64)
-        except Exception as exc:  # noqa: BLE001 - bad record from Studio
-            log.warning("Could not decode generated image: %s", exc)
-            return None
-    url = item.get("url") if isinstance(item, dict) else None
-    if url and url.startswith(("http://", "https://")):
-        import urllib.request
-
-        try:
-            with urllib.request.urlopen(url, timeout=60) as resp:  # noqa: S310
-                return resp.read()
-        except Exception as exc:
-            log.warning("Could not fetch generated image from %s: %s", url[:80], exc)
-            return None
-    return None
-
-
-def files_from_response(resp: dict) -> list[io.BytesIO]:
-    """Every image record in an images response, as ready-to-upload byte buffers."""
+def files_from_response(resp: dict) -> list[bytes]:
+    """The decoded images from an images response."""
     out = []
-    items = resp.get("data") if isinstance(resp, dict) else None
-    for item in items or []:
-        data = image_bytes(item)
-        if data:
-            out.append(io.BytesIO(data))
+    for item in (resp.get("data") if isinstance(resp, dict) else None) or []:
+        try:
+            out.append(base64.b64decode(item["b64_json"]))
+        except (KeyError, TypeError, ValueError) as exc:
+            log.warning("Bad image record from Studio: %s", exc)
     return out
+
+
+def upload_file(data: bytes, limit: int, name: str) -> discord.File:
+    """PNG as is, or re-encoded as JPEG when it is over the upload limit."""
+    if len(data) <= limit:
+        return discord.File(io.BytesIO(data), filename=f"{name}.png")
+    out = io.BytesIO()
+    with Image.open(io.BytesIO(data)) as img:
+        img.convert("RGB").save(out, "JPEG", quality=90)
+    out.seek(0)
+    return discord.File(out, filename=f"{name}.jpg")
 
 
 def split_message(text: str, limit: int = 2000) -> list[str]:
@@ -1609,23 +1560,36 @@ async def handle_command(
         status_msg = await message.reply(
             f"🎨 Rendering {len(prompts)} image(s)…", allowed_mentions=NO_PINGS
         )
-        try:
-            resp = await studio.render_images(prompts, opts or None)
-        except StudioError as e:
-            await status_msg.edit(content=f"⚠️ Image generation failed: {e.detail[:300]}")
-            return
-        files = files_from_response(resp)
-        if not files:
-            await status_msg.edit(content="⚠️ Studio returned no image data.")
-            return
-        label = " · ".join(f"`{p[:60]}`" for p in prompts)
-        await status_msg.edit(content=f"🎨 {label}", allowed_mentions=NO_PINGS)
-        for i, buf in enumerate(files):
-            buf.seek(0)
-            fname = f"imagine-{int(time.time())}-{i}.png"
-            await message.channel.send(
-                file=discord.File(buf, filename=fname), allowed_mentions=NO_PINGS
+        limit = message.guild.filesize_limit if message.guild else 10_000_000
+        failures = []
+        for i, p in enumerate(prompts, 1):
+            try:
+                async with message.channel.typing():
+                    resp = await studio.generate_images({**opts, "prompt": p})
+                images = files_from_response(resp)
+                if not images:
+                    failures.append(f"`{p[:60]}`: Studio returned no image data")
+                for data in images:
+                    await message.channel.send(
+                        f"🎨 `{p[:200]}`",
+                        file=upload_file(data, limit, f"imagine-{int(time.time())}-{i}"),
+                        allowed_mentions=NO_PINGS,
+                    )
+            except StudioError as e:
+                log.error("Image generation failed: %s", e)
+                failures.append(f"`{p[:60]}`: {e.status} {e.detail[:300]}")
+            except httpx.TimeoutException:
+                failures.append(f"`{p[:60]}`: timed out waiting for Studio")
+            except (httpx.HTTPError, discord.HTTPException, OSError, ValueError) as e:
+                log.exception("Image generation failed")
+                failures.append(f"`{p[:60]}`: {type(e).__name__}, see the bot log")
+        if failures:
+            await status_msg.edit(
+                content=truncate("⚠️ Image generation failed:\n" + "\n".join(failures)),
+                allowed_mentions=NO_PINGS,
             )
+        else:
+            await status_msg.edit(content="🎨 Done.")
         return
 
     if cmd in ("!imgstatus", "/imgstatus"):
@@ -1634,13 +1598,9 @@ async def handle_command(
         except StudioError as e:
             await reply(f"⚠️ Could not check image model status: {e.detail[:300]}")
             return
-        loaded = st.get("loaded") or st.get("modelLoaded") or st.get("ready")
-        model = st.get("model") or st.get("modelId") or st.get("name") or "unknown"
-        supports_batch = st.get("supportsBatch") or st.get("batch")
-        lines = [f"**Diffusion model:** {model}", f"Loaded: {'✅' if loaded else '❌'}"]
-        if supports_batch is not None:
-            lines.append(f"Batched prompts: {'✅' if supports_batch else '❌'}")
-        await reply("\n".join(lines))
+        loaded = bool(st.get("loaded"))
+        model = st.get("repo_id") or st.get("family") or "none"
+        await reply(f"**Diffusion model:** {model}\nLoaded: {'✅' if loaded else '❌'}")
         return
 
     await reply(f"Unknown command `{cmd}`. Try `!help`.")
