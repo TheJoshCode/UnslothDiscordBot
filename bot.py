@@ -14,6 +14,7 @@ behaves like a Studio chat instead of a single-shot chat completion:
   * Deep research runs with plans and approvals
   * Scheduled tasks that run without anyone in Discord
   * Tool approvals surfaced as Discord buttons (approve / always / deny)
+  * Image generation from Studio's diffusion models (!imagine), via the images endpoint
   * Export the whole workspace (threads, projects, memory, skills) as JSON
 
 Usage:
@@ -26,6 +27,13 @@ Usage:
     OWNER_IDS=123456789012345678               # comma separated Discord user IDs
     # optional: MODEL_ID, SYSTEM_PROMPT, MAX_CONTEXT_MESSAGES, LOG_LEVEL,
     #           PERMISSION_MODE (ask|auto|off), ALLOWED_TOOLS (comma separated)
+
+Images:
+    !imagine <prompt> — render one image (1-4 with | separators) through the images
+    endpoint. Add --size WxH, --steps N, --guidance F, --seed S, --neg "...", or a bare
+    number as the seed shorthand (!imagine cat wizard --seed 7). !imgstatus shows whether
+    a diffusion model is loaded and what it supports.
+    Plain chat with an image attached still feeds the vision model (unchanged).
 
 SECURITY: only OWNER_IDS get python/terminal, project working folders, and the
 ability to approve tool calls. Everyone else gets web search and chat only.
@@ -98,6 +106,8 @@ NO_PINGS = discord.AllowedMentions.none()
 
 API_TIMEOUT = httpx.Timeout(120.0, connect=15.0)
 STREAM_TIMEOUT = httpx.Timeout(1800.0, connect=30.0)
+IMAGE_TIMEOUT = httpx.Timeout(900.0, connect=30.0)
+MAX_IMAGE_BATCH = 4
 
 log = logging.getLogger("unsloth-bot")
 logging.basicConfig(
@@ -279,6 +289,18 @@ class Studio:
     async def export_workspace(self) -> dict:
         return await self.json("/api/chat/export")
 
+    # ── images (diffusion) ────────────────────────────────────────────────
+    async def image_status(self) -> dict:
+        """GET /api/inference/images/status — whether a diffusion model is loaded."""
+        return await self.json("/api/inference/images/status")
+
+    async def generate_images(self, body: dict) -> dict:
+        """POST the images endpoint (OpenAI-compatible /v1/images/generations,
+        which Studio also serves at /api/inference/images/generations)."""
+        return (
+            await self.post("/v1/images/generations", json=body)
+        ).json()
+
     def build_chat_request(self, body: dict) -> httpx.Request:
         headers = {
             **self.auth,
@@ -418,8 +440,14 @@ def extract_text(name: str, data: bytes) -> str:
     return text
 
 
-async def read_attachments(attachments) -> tuple[str, list[dict]]:
-    texts, images = [], []
+async def read_attachments(
+    attachments,
+) -> tuple[str, list[dict], list[tuple[str, bytes]]]:
+    """Returns (text for the model, image_url parts, raw image files).
+
+    Raw image files ride along so `!imagine` can use them as references without
+    re-reading attachments; text chat ignores them."""
+    texts, images, raw_images = [], [], []
     for att in attachments:
         if att.size > MAX_ATTACHMENT_BYTES:
             texts.append(f"[{att.filename}: skipped, too large]")
@@ -429,6 +457,7 @@ async def read_attachments(attachments) -> tuple[str, list[dict]]:
             ctype = (att.content_type or "").lower()
             is_image = ctype.startswith("image/") and "svg" not in ctype
             if is_image:
+                raw_images.append((att.filename, data))
                 if len(images) < MAX_IMAGES:
                     images.append(await asyncio.to_thread(image_part, data))
                     texts.append(f"[image attached: {att.filename}]")
@@ -440,7 +469,7 @@ async def read_attachments(attachments) -> tuple[str, list[dict]]:
         except Exception as e:
             log.warning("Could not read %s: %s", att.filename, e)
             texts.append(f"[{att.filename}: could not be read]")
-    return "\n\n".join(texts), images
+    return "\n\n".join(texts), images, raw_images
 
 
 # ── Streaming run ──────────────────────────────────────────────────────────────
@@ -612,11 +641,11 @@ class ApprovalView(discord.ui.View):
 
     @discord.ui.button(label="Approve", style=discord.ButtonStyle.success, emoji="✅")
     async def approve(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await self._answer(interaction, "approve")
+        await self._answer(interaction, "allow")
 
     @discord.ui.button(label="Always allow", style=discord.ButtonStyle.primary, emoji="♾️")
     async def always(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await self._answer(interaction, "approve_always", " (always allow)")
+        await self._answer(interaction, "allow", " (always allow)")
 
     @discord.ui.button(label="Deny", style=discord.ButtonStyle.danger, emoji="❌")
     async def deny(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -750,6 +779,33 @@ async def on_message(message: discord.Message):
         if ref.author.id != message.author.id:
             privileged = False
 
+    attached, images, raw_images = await read_attachments(attachments)
+    body = "\n\n".join(p for p in (quoted, prompt, attached) if p)
+    if not body:
+        return
+
+    async with locks[key]:
+        try:
+            await answer(message, key, body, images, raw_images, privileged)
+        except Exception:
+            log.exception("Unhandled error in turn")
+            try:
+                await message.reply(
+                    "⚠️ Something went wrong. Check the bot log.", allowed_mentions=NO_PINGS
+                )
+            except discord.HTTPException:
+                pass
+
+    privileged = is_owner
+    quoted = ""
+    attachments = list(message.attachments)
+    if isinstance(ref, discord.Message) and ref.author.id != bot.user.id:
+        attachments += ref.attachments
+        if ref.content:
+            quoted = f"Message being replied to, from {ref.author.display_name}:\n{ref.content}"
+        if ref.author.id != message.author.id:
+            privileged = False
+
     attached, images = await read_attachments(attachments)
     body = "\n\n".join(p for p in (quoted, prompt, attached) if p)
     if not body:
@@ -773,7 +829,8 @@ async def answer(
     key: Key,
     prompt: str,
     images: list[dict],
-    is_owner: bool,
+    raw_images: Optional[list[tuple[str, bytes]]] = None,
+    is_owner: bool = False,
 ):
     tools = set(OWNER_TOOLS if is_owner else PUBLIC_TOOLS)
     if is_owner:
