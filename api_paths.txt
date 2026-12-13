@@ -1,0 +1,837 @@
+get    /api/auth/identity   Identity
+get    /api/auth/account   Authenticated Account
+post   /api/auth/model-access   Allowed Model References
+get    /api/auth/status   Auth Status
+post   /api/auth/login   Login
+post   /api/auth/logout   Logout
+post   /api/auth/desktop-login   Desktop Login
+post   /api/auth/refresh   Refresh
+post   /api/auth/desktop-initial-password   Set Desktop Initial Password
+post   /api/auth/change-password   Change Password
+get    /api/auth/api-keys   List Api Keys
+post   /api/auth/api-keys   Create Api Key
+patch  /api/auth/api-keys/{key_id}   Update Api Key
+delete /api/auth/api-keys/{key_id}   Revoke Api Key
+get    /api/accounts   List Accounts
+post   /api/accounts   Create Account
+put    /api/accounts/owner/login-alias   Set Owner Login Alias
+post   /api/accounts/{account_id}/setup-code   Regenerate Setup Code
+patch  /api/accounts/{account_id}   Set Account Active
+delete /api/accounts/{account_id}   Delete Account
+put    /api/accounts/{account_id}/username   Rename Account
+put    /api/accounts/{account_id}/model-access   Set Account Model Access
+get    /api/train/hardware   Get Hardware Utilization
+get    /api/train/offload   Get Offload State
+get    /api/train/drafter-capability   Get Drafter Capability
+get    /api/train/parallel/capabilities   Get Parallel Capabilities
+post   /api/train/parallel/plan   Plan Parallel Training
+get    /api/train/hardware/visible   Get Visible Hardware Utilization
+post   /api/train/token-preview   Token Preview
+get    /api/train/start-requests/{start_request_id}   Get Training Start Request
+post   /api/train/start-requests/{start_request_id}/acknowledge   Acknowledge Training Start Request
+post   /api/train/start-requests/{start_request_id}/cancel   Cancel Training Start Request
+post   /api/train/start   Start Training
+post   /api/train/stop   Stop Training
+post   /api/train/reset   Reset Training
+get    /api/train/status   Get Training Status
+get    /api/train/metrics   Get Training Metrics
+post   /api/train/progress   Stream Training Progress
+post   /api/train/diffusion/start   Start Diffusion Training
+post   /api/train/diffusion/stop   Stop Diffusion Training
+get    /api/train/diffusion/status   Diffusion Training Status
+get    /api/train/diffusion/runs   List Diffusion Training Runs
+get    /api/train/diffusion/runs/{job_id}   Get Diffusion Training Run
+get    /api/train/diffusion/runs/{job_id}/sample   Get Diffusion Training Sample
+get    /api/train/diffusion/info   Diffusion Training Info
+post   /api/train/diffusion/dataset   Upload Diffusion Dataset
+get    /api/train/diffusion/dataset/{name}/images   List Diffusion Dataset Images
+get    /api/train/diffusion/dataset/{name}/image/{filename}   Get Diffusion Dataset Image
+delete /api/train/diffusion/dataset/{name}/image/{filename}   Delete Diffusion Dataset Image
+put    /api/train/diffusion/dataset/{name}/caption/{filename}   Set Diffusion Dataset Caption
+get    /api/train/diffusion/dataset-examples   List Diffusion Dataset Examples
+post   /api/train/diffusion/dataset/import-example   Import Diffusion Dataset Example
+get    /api/models/local   List Local Models
+get    /api/models/scan-folders   Get Scan Folders
+post   /api/models/scan-folders   Add Scan Folder Endpoint
+delete /api/models/scan-folders/{folder_id}   Remove Scan Folder Endpoint
+get    /api/models/recommended-folders   Get Recommended Folders
+get    /api/models/browse-folders   Browse Folders
+post   /api/models/browse-folders   Create Browse Folder
+get    /api/models/list   List Models
+get    /api/models/config/{model_name}   Get Model Config
+post   /api/models/remote-code-scan   Scan Model Remote Code
+post   /api/models/discard-remote-code   Discard Remote Code Download
+get    /api/models/loras   Scan Loras
+get    /api/models/diffusion-loras   Scan Diffusion Loras
+get    /api/models/diffusion-embeddings   Scan Diffusion Embeddings
+get    /api/models/diffusion-controlnets   Scan Diffusion Controlnets
+delete /api/models/delete-finetuned   Delete Finetuned Model
+get    /api/models/loras/{lora_path}/base-model   Get Lora Base Model
+get    /api/models/check-vision/{model_name}   Check Vision Model
+get    /api/models/check-embedding/{model_name}   Check Embedding Model
+get    /api/models/kv-cache-estimate   Get Kv Cache Estimate
+get    /api/models/gguf-variants   Get Gguf Variants
+get    /api/models/gguf-download-progress   Get Gguf Download Progress
+get    /api/models/download-progress   Get Download Progress
+get    /api/models/cached-gguf   List Cached Gguf
+get    /api/models/cached-models   List Cached Models
+delete /api/models/delete-cached   Delete Cached Model
+get    /api/models/cached-model-path   Get Cached Model Path
+post   /api/models/reveal-cached-model   Reveal Cached Model
+get    /api/models/checkpoints   List Checkpoints
+get    /api/models/export-size   Get Export Size
+get    /api/chat/sidebar-sections   Get Sidebar Sections
+post   /api/chat/sidebar-sections   Sync Sidebar Sections
+get    /api/chat/threads   List Threads
+post   /api/chat/threads   Save Thread
+delete /api/chat/threads   Delete Threads
+post   /api/chat/sidebar/rows   List Sidebar Rows
+get    /api/chat/sidebar/thread-rows   Sidebar Thread Rows
+get    /api/chat/revision   Chat History Revision
+get    /api/chat/threads/{thread_id}   Get Thread
+patch  /api/chat/threads/{thread_id}   Patch Thread
+get    /api/chat/attachments   List Attachments
+post   /api/chat/attachment-originals   Upload Attachment Original
+get    /api/chat/attachments/{message_id}/{attachment_id}/file   Get Attachment File
+delete /api/chat/attachments/{message_id}/{attachment_id}   Delete Attachment
+get    /api/chat/projects   List Projects
+post   /api/chat/projects   Save Project
+get    /api/chat/projects/{project_id}   Get Project
+patch  /api/chat/projects/{project_id}   Patch Project
+delete /api/chat/projects/{project_id}   Delete Project
+get    /api/chat/agents-md   Get Agents Md
+get    /api/chat/project-folder-access   Get Project Folder Access
+put    /api/chat/projects/{project_id}/working-folder   Set Project Working Folder
+delete /api/chat/projects/{project_id}/working-folder   Clear Project Working Folder
+get    /api/chat/projects/{project_id}/files   List Project Files
+get    /api/chat/projects/{project_id}/files/search   Search Project Files
+get    /api/chat/projects/{project_id}/changes   Get Project Changes
+get    /api/chat/threads/{thread_id}/messages   Get Thread Messages
+put    /api/chat/threads/{thread_id}/messages   Replace Thread Messages
+post   /api/chat/messages:batch   Batch Thread Messages
+post   /api/chat/messages:counts   Count Thread Messages
+get    /api/chat/threads/{thread_id}/messages/{message_id}   Get Thread Message
+put    /api/chat/threads/{thread_id}/messages/{message_id}   Save Thread Message
+get    /api/chat/count   Count Threads
+get    /api/chat/import-ledger   Get Import Ledger
+post   /api/chat/import-ledger   Record Import Ledger
+delete /api/chat   Clear History
+get    /api/chat/pins   Get Pins
+post   /api/chat/pins/migrate   Migrate Pins
+get    /api/chat/settings   Get Settings
+put    /api/chat/settings   Put Settings
+post   /api/chat/settings/compare-and-set   Compare And Set Settings
+post   /api/chat/threads/{thread_id}/rewind   Rewind Thread Files
+post   /api/chat/threads/{thread_id}/fork   Fork Thread
+get    /api/chat/threads/{thread_id}/messages/{message_id}/forks   Get Fork Count
+get    /api/chat/threads/{thread_id}/forks   Get Thread Fork Counts
+get    /api/chat/export   Export History
+get    /api/chat/memory-context   Get Memory Context
+post   /api/chat-export/pdf   Export Chat Pdf
+post   /api/chat/research-runs   Create Research Run
+get    /api/chat/research-runs/active   Active Research Runs
+get    /api/chat/research-runs/{run_id}   Get Research Run
+put    /api/chat/research-runs/{run_id}/plan   Update Research Plan
+post   /api/chat/research-runs/{run_id}/approve   Approve Research Plan
+post   /api/chat/research-runs/{run_id}/cancel   Cancel Research Run
+post   /api/chat/research-runs/{run_id}/retry   Retry Research Run
+post   /api/chat/research-runs/{run_id}/events   Research Events
+post   /api/inference/chat-runs   Create Chat Generation Run
+get    /api/inference/chat-runs/active   Active Chat Generation Runs
+get    /api/inference/chat-runs/{run_id}   Get Chat Generation Run
+post   /api/inference/chat-runs/{run_id}/cancel   Cancel Chat Generation Run
+post   /api/inference/chat-runs/{run_id}/events   Chat Generation Events
+get    /api/inference/tool-tasks/by-label   Get Tool Task By Label
+post   /api/inference/tool-tasks/{task_id}/stop   Stop Tool Task
+post   /api/inference/load   Load Model
+post   /api/inference/validate   Validate Model
+post   /api/inference/int8-prefill-availability   Int8 Prefill Availability
+post   /api/inference/ane-prefill-availability   Ane Prefill Availability
+post   /api/inference/fast-verify-availability   Fast Verify Availability
+post   /api/inference/estimate-memory   Estimate Memory
+post   /api/inference/mlx-drafters   Mlx Drafters
+post   /api/inference/unload   Unload Model
+post   /api/inference/generate/stream   Generate Stream
+get    /api/inference/llama-flags   Get Llama Flags
+get    /api/inference/status   Inference Status
+get    /api/inference/load-progress   Get Load Progress
+post   /api/inference/audio/generate   Generate Audio
+post   /api/inference/audio/run   Run Audio Workflow
+post   /api/inference/audio/speech   Openai Audio Speech
+post   /api/inference/audio/transcriptions   Openai Audio Transcriptions
+post   /api/inference/audio/translations   Openai Audio Translations
+post   /api/inference/audio/cancel   Cancel Audio Run
+post   /api/inference/audio/analyze   Analyze Audio
+post   /api/inference/external/openai/containers/list   List Openai Containers
+post   /api/inference/external/openai/containers/create   Create Openai Container
+post   /api/inference/external/openai/containers/delete   Delete Openai Container
+post   /api/inference/chat/completions   Openai Chat Completions
+get    /api/inference/sandbox/{session_id}   List Sandbox Files
+post   /api/inference/sandbox/{session_id}/open   Open Sandbox File
+post   /api/inference/sandbox/{session_id}/reveal   Reveal Sandbox Dir
+post   /api/inference/sandbox/{session_id}/upload   Upload Sandbox File
+post   /api/inference/sandbox-download-link   Create Sandbox Download Link
+get    /api/inference/sandbox/{session_id}/{filename}   Serve Sandbox File
+get    /api/inference/models   Openai List Models
+get    /api/inference/models/{model_id}   Openai Retrieve Model
+post   /api/inference/completions   Openai Completions
+post   /api/inference/embeddings   Openai Embeddings
+post   /api/inference/responses   Openai Responses
+post   /api/inference/chat/count_tokens   Chat Count Tokens
+post   /api/inference/messages/count_tokens   Anthropic Count Tokens
+post   /api/inference/messages   Anthropic Messages
+get    /api/inference/audio/gallery/{audio_id}/file   Get Gallery Audio File
+get    /api/inference/audio/gallery/{audio_id}/signed-url   Get Gallery Audio Signed Url
+get    /api/inference/audio/gallery/{audio_id}/file-signed   Get Gallery Audio File Signed
+post   /api/inference/audio/inputs   Upload Audio Input
+get    /api/inference/audio/inputs/{input_id}/file   Get Audio Input File
+delete /api/inference/audio/inputs/{input_id}   Delete Audio Input
+get    /api/inference/audio/voices   List Audio Voices
+post   /api/inference/audio/voices   Create Audio Voice
+patch  /api/inference/audio/voices/{voice_id}   Update Audio Voice
+delete /api/inference/audio/voices/{voice_id}   Delete Audio Voice
+get    /api/inference/audio/voices/{voice_id}/file   Get Audio Voice File
+post   /api/inference/images/generations   Openai Image Generations
+get    /api/inference/active-generations   Get Active Generations
+post   /api/inference/transformers-upgrade-check   Check Transformers Upgrade Route
+post   /api/inference/install-latest-transformers   Install Latest Transformers Route
+post   /api/inference/cancel   Cancel Inference
+post   /api/inference/tool-confirm   Confirm Tool Call
+post   /api/inference/browser-action-result   Browser Action Result
+post   /api/inference/tool-approval-status   Tool Approval Status
+get    /api/inference/monitor   Get Api Monitor
+delete /api/inference/monitor   Clear Api Monitor
+get    /api/inference/sampling-defaults   Get Sampling Defaults
+delete /api/inference/monitor/{entry_id}   Delete Api Monitor Entry
+get    /api/inference/monitor/{entry_id}   Get Api Monitor Entry
+post   /api/inference/audio/download-plan   Audio Download Plan
+get    /api/inference/audio/stt/status   Stt Status
+post   /api/inference/audio/stt/download   Stt Download
+post   /api/inference/audio/stt/download/cancel   Stt Download Cancel
+post   /api/inference/audio/stt/load   Stt Load
+post   /api/inference/audio/stt/validate   Stt Validate
+post   /api/inference/audio/stt/unload   Stt Unload
+post   /api/inference/audio/transcribe   Transcribe Audio
+post   /api/inference/audio/transcribe/raw   Transcribe Audio Raw
+post   /api/inference/audio/transcribe/source   Transcribe Audio Source
+get    /api/inference/audio/stt/capabilities   Stt Model Capabilities
+get    /api/inference/loaded-models   Loaded Inference Models
+post   /api/inference/images/download-plan   Diffusion Download Plan
+post   /api/inference/images/load   Load Diffusion Model
+post   /api/inference/images/generate   Generate Diffusion Image
+get    /api/inference/images/gallery   List Gallery Images
+delete /api/inference/images/gallery   Clear Gallery Images
+get    /api/inference/images/gallery/{image_id}/file   Get Gallery Image File
+post   /api/inference/search-images/lookup   Lookup Search Images
+get    /api/inference/search-images/{image_id}   Get Search Image Thumbnail
+post   /api/inference/images/gallery/{image_id}/move   Move Gallery Image
+post   /api/inference/images/gallery/{image_id}/project   Add Gallery Image To Project
+patch  /api/inference/images/gallery/{image_id}   Update Gallery Image Flags
+delete /api/inference/images/gallery/{image_id}   Delete Gallery Image
+get    /api/inference/audio/gallery   List Gallery Audio
+delete /api/inference/audio/gallery   Clear Gallery Audio
+get    /api/inference/audio/gallery/{audio_id}/source/file   Get Gallery Audio Source File
+patch  /api/inference/audio/gallery/{audio_id}   Update Gallery Audio Flags
+delete /api/inference/audio/gallery/{audio_id}   Delete Gallery Audio
+post   /api/inference/audio/gallery/{audio_id}/move   Move Gallery Audio
+post   /api/inference/audio/gallery/{audio_id}/project   Add Gallery Audio To Project
+delete /api/inference/audio/gallery/group/{group_id}   Delete Gallery Audio Group
+post   /api/inference/audio/inputs/{input_id}/transcribe   Transcribe Audio Input
+get    /api/inference/audio/catalog   Audio Catalog
+get    /api/inference/media/catalog   Media Catalog
+get    /api/inference/audio/transcripts   List Gallery Transcripts
+delete /api/inference/audio/transcripts   Clear Gallery Transcripts
+get    /api/inference/audio/transcripts/{transcript_id}   Get Gallery Transcript
+patch  /api/inference/audio/transcripts/{transcript_id}   Archive Gallery Transcript
+delete /api/inference/audio/transcripts/{transcript_id}   Delete Gallery Transcript
+post   /api/inference/images/unload   Unload Diffusion Model
+get    /api/inference/images/status   Diffusion Status
+get    /api/inference/images/info   Diffusion Inference Info
+get    /api/inference/images/load-progress   Diffusion Load Progress
+get    /api/inference/images/generate-progress   Diffusion Generate Progress
+post   /api/inference/images/generate/cancel   Cancel Diffusion Generation
+get    /api/inference/images/queue   List Diffusion Queue
+post   /api/inference/images/queue   Enqueue Diffusion Image
+delete /api/inference/images/queue   Clear Diffusion Queue
+post   /api/inference/images/queue/{job_id}/cancel   Cancel Diffusion Queue Job
+post   /api/inference/images/queue/{job_id}/move   Move Diffusion Queue Job
+get    /api/inference/images/prompt-upsampler/status   Prompt Upsampler Status
+post   /api/inference/images/prompt-upsampler/download   Prompt Upsampler Download
+post   /api/inference/images/prompt-upsampler/cancel   Prompt Upsampler Cancel
+post   /api/inference/images/prompt-upsampler/release   Prompt Upsampler Release
+post   /api/inference/images/prompt-upsampler/warm   Prompt Upsampler Warm
+post   /api/inference/images/prompt-upsampler/preview   Prompt Upsampler Preview
+get    /api/inference/images/segment/status   Mask Segmenter Status
+post   /api/inference/images/segment/download   Mask Segmenter Download
+post   /api/inference/images/segment/cancel   Mask Segmenter Cancel
+post   /api/inference/images/segment/release   Mask Segmenter Release
+post   /api/inference/images/segment   Mask Segment
+get    /api/inference/images/gallery/{image_id}/file-signed   Get Gallery Image File Signed
+get    /api/inference/images/gallery/{image_id}/signed-url   Get Gallery Image Signed Url
+post   /api/inference/images/batching/race   Images Batching Race
+post   /api/inference/video/download-plan   Video Download Plan
+post   /api/inference/video/load   Load Video Model
+get    /api/inference/video/load-progress   Video Load Progress
+post   /api/inference/video/generate   Generate Video
+get    /api/inference/video/generate-progress   Video Generate Progress
+get    /api/inference/video/queue   Video Queue Jobs
+post   /api/inference/video/generate/cancel   Cancel Video Generation
+post   /api/inference/video/fused-guidance/race   Video Fused Guidance Race
+get    /api/inference/video/status   Video Status
+post   /api/inference/video/unload   Unload Video Model
+get    /api/inference/video/gallery   List Gallery Videos
+delete /api/inference/video/gallery   Clear Gallery Videos
+get    /api/inference/video/gallery/{video_id}/file   Get Gallery Video File
+get    /api/inference/video/gallery/{video_id}/signed-url   Get Gallery Video Signed Url
+get    /api/inference/video/gallery/{video_id}/file-signed   Get Gallery Video File Signed
+get    /api/inference/video/gallery/{video_id}/frame   Get Gallery Video Frame
+post   /api/inference/video/gallery/{video_id}/audio-input   Extract Gallery Video Audio
+get    /api/inference/video/gallery/{video_id}/export   Export Gallery Video
+post   /api/inference/video/gallery/{video_id}/move   Move Gallery Video
+post   /api/inference/video/gallery/{video_id}/project   Add Gallery Video To Project
+patch  /api/inference/video/gallery/{video_id}   Update Gallery Video Flags
+delete /api/inference/video/gallery/{video_id}   Delete Gallery Video
+get    /api/inference/video/cosmos-guardrail   Cosmos Guardrail Status
+post   /api/inference/video/cosmos-guardrail/install   Cosmos Guardrail Install Start
+post   /api/inference/videos   Openai Create Video
+get    /api/inference/videos   Openai List Videos
+get    /api/inference/videos/{video_id}   Openai Retrieve Video
+delete /api/inference/videos/{video_id}   Openai Delete Video
+get    /api/inference/videos/{video_id}/content   Openai Download Video Content
+get    /api/inference/video/restyle/status   Restyle Status
+post   /api/inference/video/restyle/setup   Setup Restyle
+post   /api/inference/video/restyle/setup/cancel   Cancel Restyle Setup
+post   /api/inference/video/restyle/preview   Preview Restyle
+post   /api/inference/video/restyle   Start Restyle
+get    /api/inference/video/restyle/progress   Restyle Progress
+post   /api/inference/video/restyle/cancel   Cancel Restyle
+post   /api/inference/video/restyle/unload   Unload Restyle
+get    /api/inference/video/restyle/{job_id}/{kind}.mp4   Restyle Media
+post   /v1/videos   Openai Create Video
+get    /v1/videos   Openai List Videos
+get    /v1/videos/{video_id}   Openai Retrieve Video
+delete /v1/videos/{video_id}   Openai Delete Video
+get    /v1/videos/{video_id}/content   Openai Download Video Content
+post   /v1/load   Load Model
+post   /v1/validate   Validate Model
+post   /v1/int8-prefill-availability   Int8 Prefill Availability
+post   /v1/ane-prefill-availability   Ane Prefill Availability
+post   /v1/fast-verify-availability   Fast Verify Availability
+post   /v1/estimate-memory   Estimate Memory
+post   /v1/mlx-drafters   Mlx Drafters
+post   /v1/unload   Unload Model
+post   /v1/generate/stream   Generate Stream
+get    /v1/llama-flags   Get Llama Flags
+get    /v1/status   Inference Status
+get    /v1/load-progress   Get Load Progress
+post   /v1/audio/generate   Generate Audio
+post   /v1/audio/run   Run Audio Workflow
+post   /v1/audio/speech   Openai Audio Speech
+post   /v1/audio/transcriptions   Openai Audio Transcriptions
+post   /v1/audio/translations   Openai Audio Translations
+post   /v1/audio/cancel   Cancel Audio Run
+post   /v1/audio/analyze   Analyze Audio
+post   /v1/external/openai/containers/list   List Openai Containers
+post   /v1/external/openai/containers/create   Create Openai Container
+post   /v1/external/openai/containers/delete   Delete Openai Container
+post   /v1/chat/completions   Openai Chat Completions
+get    /v1/sandbox/{session_id}   List Sandbox Files
+post   /v1/sandbox/{session_id}/open   Open Sandbox File
+post   /v1/sandbox/{session_id}/reveal   Reveal Sandbox Dir
+post   /v1/sandbox/{session_id}/upload   Upload Sandbox File
+post   /v1/sandbox-download-link   Create Sandbox Download Link
+get    /v1/sandbox/{session_id}/{filename}   Serve Sandbox File
+get    /v1/models   Openai List Models
+get    /v1/models/{model_id}   Openai Retrieve Model
+post   /v1/completions   Openai Completions
+post   /v1/embeddings   Openai Embeddings
+post   /v1/responses   Openai Responses
+post   /v1/chat/count_tokens   Chat Count Tokens
+post   /v1/messages/count_tokens   Anthropic Count Tokens
+post   /v1/messages   Anthropic Messages
+get    /v1/audio/gallery/{audio_id}/file   Get Gallery Audio File
+get    /v1/audio/gallery/{audio_id}/signed-url   Get Gallery Audio Signed Url
+get    /v1/audio/gallery/{audio_id}/file-signed   Get Gallery Audio File Signed
+post   /v1/audio/inputs   Upload Audio Input
+get    /v1/audio/inputs/{input_id}/file   Get Audio Input File
+delete /v1/audio/inputs/{input_id}   Delete Audio Input
+get    /v1/audio/voices   List Audio Voices
+post   /v1/audio/voices   Create Audio Voice
+patch  /v1/audio/voices/{voice_id}   Update Audio Voice
+delete /v1/audio/voices/{voice_id}   Delete Audio Voice
+get    /v1/audio/voices/{voice_id}/file   Get Audio Voice File
+post   /v1/images/generations   Openai Image Generations
+post   /v1/files   Create File
+get    /v1/files   List Files
+get    /v1/files/{file_id}   Retrieve File
+post   /v1/fine_tuning/jobs   Create Fine Tuning Job
+get    /v1/fine_tuning/jobs   List Fine Tuning Jobs
+get    /v1/fine_tuning/jobs/{job_id}   Retrieve Fine Tuning Job
+get    /v1/fine_tuning/jobs/{job_id}/events   List Fine Tuning Events
+get    /v1/fine_tuning/jobs/{job_id}/checkpoints   List Fine Tuning Checkpoints
+post   /v1/fine_tuning/jobs/{job_id}/cancel   Cancel Fine Tuning Job
+post   /v1/fine_tuning/jobs/{job_id}/resume   Pause Or Resume Fine Tuning Job
+post   /v1/fine_tuning/jobs/{job_id}/pause   Pause Or Resume Fine Tuning Job
+post   /v1/systemone   System One
+get    /v1/unsloth/capabilities   Read Instance Capabilities
+get    /p   List Previews
+post   /p/{run}/v1/chat/completions   Preview Chat Latest
+post   /p/{run}/{checkpoint}/v1/chat/completions   Preview Chat Checkpoint
+get    /p/{run}/v1/models   Preview Models Latest
+get    /p/{run}/{checkpoint}/v1/models   Preview Models Checkpoint
+get    /p/_assets/{asset_path}   Preview Asset
+get    /p/{run}   Preview Page Latest
+get    /p/{run}/{checkpoint}   Preview Page Checkpoint
+get    /api/providers/public-key   Get Public Key
+get    /api/providers/registry   List Registry
+get    /api/providers/pricing   Get Pricing Snapshot
+get    /api/providers/   List Provider Configs
+post   /api/providers/   Create Provider Config
+put    /api/providers/{provider_id}   Update Provider Config
+delete /api/providers/{provider_id}   Delete Provider Config
+put    /api/providers/{provider_id}/api-key/migrate   Migrate Provider Api Key
+post   /api/providers/test   Test Provider
+get    /api/providers/model-catalog   Get Model Catalog
+post   /api/providers/model-capabilities   List Provider Model Capabilities
+post   /api/providers/{provider_id}/served-window   Load Served Window
+post   /api/providers/models   List Provider Models
+get    /api/providers/{provider_id}/speech-models   List Openai Speech Models
+post   /api/providers/{provider_id}/github/start   Start
+post   /api/providers/{provider_id}/github/flows/{flow_id}/poll   Poll
+delete /api/providers/{provider_id}/github/flows/{flow_id}   Cancel
+delete /api/providers/{provider_id}/github   Disconnect
+post   /api/providers/{provider_id}/oauth/start   Start Oauth
+get    /api/providers/{provider_id}/oauth/flows/{flow_id}   Oauth Status
+delete /api/providers/{provider_id}/oauth/flows/{flow_id}   Cancel Oauth
+post   /api/providers/{provider_id}/oauth/flows/{flow_id}/complete   Complete Oauth
+get    /api/providers/{provider_id}/codex/models   List Subscription Models
+delete /api/providers/{provider_id}/oauth   Delete Oauth
+get    /api/settings/generation-presets/image   Get Image Generation Preset Settings
+put    /api/settings/generation-presets/image   Update Image Generation Preset Settings
+get    /api/settings/generation-presets/video   Get Video Generation Preset Settings
+put    /api/settings/generation-presets/video   Update Video Generation Preset Settings
+get    /api/settings/generation-presets/training   Get Training Preset Settings
+put    /api/settings/generation-presets/training   Update Training Preset Settings
+put    /api/settings/generation-presets/image/custom   Upsert Custom Image Generation Preset
+put    /api/settings/generation-presets/video/custom   Upsert Custom Video Generation Preset
+put    /api/settings/generation-presets/training/custom   Upsert Custom Training Preset
+delete /api/settings/generation-presets/{kind}/custom   Delete Custom Generation Preset
+get    /api/settings/hugging-face-token   Get Hugging Face Token
+put    /api/settings/hugging-face-token   Update Hugging Face Token
+delete /api/settings/hugging-face-token   Clear Hugging Face Token
+put    /api/settings/hugging-face-token/migrate   Migrate Hugging Face Token
+get    /api/settings/systemone   Get Systemone Settings
+put    /api/settings/systemone   Update Systemone Settings
+post   /api/settings/igpu-carveout-notice/dismiss   Post Igpu Carveout Notice Dismiss
+get    /api/settings/chat-preferences   Get Chat Preferences
+put    /api/settings/chat-preferences   Update Chat Preferences
+post   /api/settings/chat-preferences/migrate   Migrate Chat Preferences
+get    /api/settings/last-local-model   Get Last Local Model
+put    /api/settings/last-local-model   Update Last Local Model
+get    /api/settings/pinned-models   Get Pinned Models
+put    /api/settings/pinned-models   Update Pinned Models
+get    /api/settings/openai-auto-switch/overrides   Get Openai Auto Switch Overrides
+put    /api/settings/openai-auto-switch/overrides   Update Openai Auto Switch Override
+get    /api/settings/model-sampling-defaults   Get Model Sampling Defaults Route
+put    /api/settings/model-sampling-defaults   Update Model Sampling Defaults Route
+get    /api/settings/current-date-prompt   Get Current Date Prompt
+put    /api/settings/current-date-prompt   Update Current Date Prompt
+get    /api/settings/chat-memory   Get Chat Memory
+put    /api/settings/chat-memory   Update Chat Memory
+get    /api/settings/personalization   Get Personalization Settings
+put    /api/settings/personalization   Update Personalization Settings
+get    /api/settings/client-preferences   Get Client Preferences Settings
+put    /api/settings/client-preferences   Update Client Preferences Settings
+get    /api/settings/onboarding   Get Onboarding Settings
+put    /api/settings/onboarding   Update Onboarding Settings
+get    /api/settings/chat-background   Get Chat Background Settings
+put    /api/settings/chat-background   Update Chat Background Settings
+delete /api/settings/chat-background   Delete Chat Background Settings
+get    /api/settings/chat-background/image   Get Chat Background Image
+put    /api/settings/chat-background/image   Update Chat Background Image
+get    /api/settings/translate-history   Get Translate History Settings
+post   /api/settings/translate-history   Add Translate History Settings
+delete /api/settings/translate-history   Clear Translate History Settings
+post   /api/settings/translate-history/import   Import Translate History Settings
+delete /api/settings/translate-history/{entry_id}   Delete Translate History Entry Settings
+get    /api/settings/learned-memory   Get Learned Memory
+put    /api/settings/learned-memory   Put Learned Memory
+get    /api/settings/multi-model   Get Multi Model
+put    /api/settings/multi-model   Update Multi Model
+get    /api/settings/upload-limit   Get Upload Limit
+put    /api/settings/upload-limit   Update Upload Limit
+get    /api/settings/first-token-timeout   Get First Token Timeout
+put    /api/settings/first-token-timeout   Update First Token Timeout
+get    /api/settings/tool-result-limit   Get Tool Result Limit
+put    /api/settings/tool-result-limit   Update Tool Result Limit
+get    /api/settings/ml-warmup   Get Ml Warmup
+put    /api/settings/ml-warmup   Update Ml Warmup
+get    /api/settings/helper-precache   Get Helper Precache
+put    /api/settings/helper-precache   Update Helper Precache
+get    /api/settings/developer-mode   Get Developer Mode
+put    /api/settings/developer-mode   Update Developer Mode
+get    /api/settings/download-transport   Get Download Transport
+put    /api/settings/download-transport   Update Download Transport
+get    /api/settings/download-speed-limit   Get Download Speed Limit
+put    /api/settings/download-speed-limit   Update Download Speed Limit
+get    /api/settings/managed-provider-urls   Get Managed Provider Urls
+put    /api/settings/managed-provider-urls   Update Managed Provider Urls
+get    /api/settings/hugging-face-cache   Get Hugging Face Cache
+put    /api/settings/hugging-face-cache   Update Hugging Face Cache
+get    /api/settings/projects-home   Get Projects Home
+put    /api/settings/projects-home   Update Projects Home
+get    /api/settings/caches   Get Caches
+get    /api/settings/caches/{key}/breakdown   Get Cache Breakdown
+post   /api/settings/caches/purge   Purge Caches Endpoint
+get    /api/settings/llama-cpp-path   Get Llama Cpp Path
+put    /api/settings/llama-cpp-path   Update Llama Cpp Path
+post   /api/settings/systemone/validate   Validate Systemone Settings
+get    /api/settings/systemone/connections   List Systemone Connections
+get    /api/settings/systemone/resolve   Resolve Systemone Download
+post   /api/settings/systemone/unload   Unload Systemone Model
+get    /api/settings/hub   Get Hub
+put    /api/settings/hub   Update Hub
+put    /api/settings/hub/source   Update Hub Source
+post   /api/settings/hub/source-notice   Claim Hub Source Notice
+post   /api/settings/xet-notice/reserve   Post Xet Notice Reserve
+get    /api/settings/model-memory   Get Model Memory
+put    /api/settings/model-memory   Update Model Memory
+get    /api/settings/diffusion-accelerator-fallback   Get Diffusion Accelerator Fallback
+delete /api/settings/diffusion-accelerator-fallback   Clear Diffusion Accelerator Fallback
+get    /api/settings/vram-budget   Get Vram Budget
+put    /api/settings/vram-budget   Update Vram Budget
+get    /api/settings/coding-agents   Get Coding Agents
+get    /api/settings/chat-image-swap   Get Chat Image Swap Setting
+put    /api/settings/chat-image-swap   Update Chat Image Swap Setting
+get    /api/settings/openai-auto-switch   Get Openai Auto Switch
+put    /api/settings/openai-auto-switch   Update Openai Auto Switch
+get    /api/settings/model-aliases   Get Model Aliases Setting
+put    /api/settings/model-aliases   Update Model Aliases Setting
+get    /api/settings/embedding-model   Get Embedding Model
+put    /api/settings/embedding-model   Update Embedding Model
+delete /api/settings/embedding-model   Reset Embedding Model
+get    /api/settings/embedding-model/resolve   Resolve Embedding Model
+post   /api/settings/embedding-model/unload   Unload Embedding Model
+put    /api/settings/embedding-model/device   Update Embedding Device
+get    /api/settings/stt-device   Get Stt Device Setting
+put    /api/settings/stt-device   Update Stt Device Setting
+post   /api/settings/preview-links/rotate   Rotate Preview Links
+get    /api/settings/remote-access   Get Remote Access
+post   /api/settings/remote-access/start   Start Remote Access Route
+post   /api/settings/remote-access/stop   Stop Remote Access Route
+put    /api/settings/remote-access/auto-start   Update Remote Access Auto Start
+put    /api/settings/remote-access/allow   Update Remote Access Allow
+get    /api/settings/lan-access   Get Lan Access
+post   /api/settings/lan-access/start   Start Lan Access Route
+post   /api/settings/lan-access/stop   Stop Lan Access Route
+put    /api/settings/lan-access/auto-start   Update Lan Access Auto Start
+put    /api/settings/lan-access/port   Update Lan Access Port
+put    /api/settings/lan-access/addresses   Update Lan Access Addresses
+get    /api/settings/preview-sharing   Get Preview Sharing
+put    /api/settings/preview-sharing   Update Preview Sharing
+get    /api/settings/trusted-tool-folders   Get Trusted Tool Folders Setting
+put    /api/settings/trusted-tool-folders   Update Trusted Tool Folders Setting
+get    /api/settings/keyless-api-access   Get Keyless Api Access
+put    /api/settings/keyless-api-access   Update Keyless Api Access
+get    /api/settings/cors-origins   Get Cors Origins
+patch  /api/settings/cors-origins   Update Cors Origins
+get    /api/settings/mcp-access   Get Mcp Access
+put    /api/settings/mcp-access   Update Mcp Access
+get    /api/settings/debug/logs/sources   Get Debug Log Sources
+get    /api/settings/debug/logs   Get Debug Log
+get    /api/settings/debug/logs/export   Export Debug Logs
+get    /api/settings/sandbox   Get Sandbox Status
+put    /api/settings/sandbox   Update Sandbox Settings
+get    /api/settings/sandbox/prepare   Get Sandbox Prepare
+post   /api/settings/sandbox/prepare   Start Sandbox Prepare
+get    /api/settings/sandbox/setup   Get Sandbox Setup
+post   /api/settings/sandbox/setup   Start Sandbox Setup
+get    /api/sandbox/capability   Sandbox Capability
+get    /api/mcp/servers/builtins   List Builtins
+post   /api/mcp/servers/builtins/blender/test   Test Blender
+put    /api/mcp/servers/builtins/blender   Setup Blender
+post   /api/mcp/servers/builtins/{editor}/test   Test Editor
+post   /api/mcp/servers/builtins/unreal/install-tools   Install Unreal Tools
+put    /api/mcp/servers/builtins/{editor}   Setup Editor
+post   /api/mcp/servers/stdio/decode   Decode Stdio Command
+post   /api/mcp/servers/stdio/encode   Encode Stdio Command
+get    /api/mcp/servers/   List Mcp Servers
+post   /api/mcp/servers/   Create Mcp Server
+get    /api/mcp/servers/research-tools   List Research Search Tools
+put    /api/mcp/servers/{server_id}   Update Mcp Server
+delete /api/mcp/servers/{server_id}   Delete Mcp Server
+get    /api/mcp/servers/{server_id}/tools   List Mcp Server Tools
+post   /api/mcp/servers/{server_id}/refresh   Refresh Mcp Server Tools
+post   /api/mcp/servers/import   Import Mcp Servers
+post   /api/mcp/servers/test   Test Mcp Server
+get    /api/mcp/servers/{server_id}/ui-resource   Read Mcp Ui Resource
+post   /api/mcp/servers/{server_id}/ui-tool-call   Call Mcp Ui Tool
+post   /api/editor-preview/sessions/{editor}   Create
+post   /api/editor-preview/host/sessions/{editor}   Create Hosted
+get    /api/editor-preview/host/sessions   List Hosted
+get    /api/editor-preview/host/sessions/{session_id}/frame   Hosted Frame
+post   /api/editor-preview/host/sessions/{session_id}/input   Hosted Input
+post   /api/editor-preview/host/sessions/{session_id}/ticket   Hosted Ticket
+delete /api/editor-preview/sessions/{session_id}   Close
+get    /api/editor-preview/adapters/{editor}   Download
+get    /api/editor-preview/sessions/{session_id}/frames   Stream Frames
+post   /api/editor-preview/sessions/{session_id}/input   Send Input
+get    /api/editor-preview/adapter/{editor}/{session_id}/input   Get Input
+post   /api/editor-preview/adapter/{editor}/{session_id}/frame   Upload Frame
+post   /api/editor-preview/adapter/roblox/{session_id}/exchange   Exchange
+post   /api/editor-preview/adapter/blender/{session_id}/exchange   Blender Exchange
+get    /api/skills   Get Skills
+put    /api/skills   Update All Skills Enabled
+post   /api/skills   Create Skill Route
+post   /api/skills/import   Import Skill Route
+get    /api/skills/{name}   Get Skill
+put    /api/skills/{name}   Update Skill Route
+delete /api/skills/{name}   Delete Skill Route
+get    /api/skills/{name}/export   Export Skill Route
+put    /api/skills/{name}/enabled   Update Skill Enabled
+get    /api/computer-use/status   Computer Use Status
+put    /api/computer-use/settings   Update Computer Use Settings
+post   /api/computer-use/permissions/{kind}   Request Computer Use Permission
+post   /api/computer-use/allowed-apps   Allow Computer Use App
+delete /api/computer-use/allowed-apps   Remove Computer Use App
+post   /api/computer-use/blocked-apps   Block Computer Use App
+delete /api/computer-use/blocked-apps   Unblock Computer Use App
+post   /api/computer-use/resume   Resume Computer Use
+post   /api/computer-use/revoke   Revoke Computer Use
+get    /api/prompts/entries   Get Entries
+put    /api/prompts/entries/{entry_id}   Put Entry
+delete /api/prompts/entries/{entry_id}   Remove Entry
+post   /api/prompts/entries/bulk   Bulk Entries
+get    /api/prompts/lists   Get Lists
+put    /api/prompts/lists/{list_id}   Put List
+delete /api/prompts/lists/{list_id}   Remove List
+post   /api/prompts/lists/bulk   Bulk Lists
+get    /api/scheduled-tasks   List Scheduled Tasks
+post   /api/scheduled-tasks   Create Scheduled Task
+get    /api/scheduled-tasks/runs   Scheduled Task Activity
+get    /api/scheduled-tasks/{task_id}   Get Scheduled Task
+patch  /api/scheduled-tasks/{task_id}   Update Scheduled Task
+delete /api/scheduled-tasks/{task_id}   Delete Scheduled Task
+post   /api/scheduled-tasks/{task_id}/run   Run Scheduled Task Now
+get    /api/characters/personas   List Personas
+post   /api/characters/personas   Create Persona
+patch  /api/characters/personas/{persona_id}   Update Persona
+delete /api/characters/personas/{persona_id}   Delete Persona
+get    /api/characters/personas/{persona_id}/avatar   Get Persona Avatar
+put    /api/characters/personas/{persona_id}/avatar   Put Persona Avatar
+delete /api/characters/personas/{persona_id}/avatar   Delete Persona Avatar
+post   /api/characters/chats   Create Character Chat
+get    /api/characters/chats/{thread_id}   Get Chat Scene
+put    /api/characters/chats/{thread_id}   Update Chat Scene
+get    /api/characters   List Characters
+post   /api/characters   Create Character
+post   /api/characters/import   Import Character
+get    /api/characters/chat-index   Chat Index
+get    /api/characters/{character_id}   Get Character
+patch  /api/characters/{character_id}   Update Character
+delete /api/characters/{character_id}   Delete Character
+post   /api/characters/{character_id}/replace   Replace Character
+post   /api/characters/{character_id}/duplicate   Duplicate Character
+get    /api/characters/{character_id}/avatar   Get Character Avatar
+put    /api/characters/{character_id}/avatar   Put Character Avatar
+delete /api/characters/{character_id}/avatar   Delete Character Avatar
+get    /api/characters/{character_id}/export   Export Character
+get    /api/characters/{character_id}/chats   List Character Chats
+get    /api/library   Get Library
+get    /api/library/favorites   Get Favorites
+patch  /api/library/items   Patch Item
+post   /api/library/items/opened   Mark Item Opened
+post   /api/library/items/delete   Delete Item
+post   /api/library/items/project   Add Item To Project
+post   /api/library/items/reveal   Reveal Item
+get    /api/library/items/thumbnail   Get Item Thumbnail
+get    /api/library/items/download   Download Item
+get    /api/library/items/stream-url   Get Item Stream Url
+get    /api/library/items/stream   Stream Item
+get    /api/library/locations   Get Locations
+post   /api/library/locations/reveal   Reveal Location
+post   /api/library/locations/move   Move Location
+post   /api/library/uploads   Upload Files
+get    /api/library/uploads/{upload_id}/file   Get Upload File
+put    /api/library/uploads/{upload_id}/text   Put Upload Text
+post   /api/library/folders   Create Folder
+patch  /api/library/folders/{folder_id}   Patch Folder
+delete /api/library/folders/{folder_id}   Delete Folder
+get    /api/profile/stats   Get Profile Stats
+get    /api/profile/stats/export   Export Profile Usage
+post   /api/datasets/upload   Upload Dataset
+get    /api/datasets/local   List Local Datasets
+get    /api/datasets/download-progress   Get Dataset Download Progress
+post   /api/datasets/check-format   Check Format
+post   /api/datasets/ai-assist-mapping   Ai Assist Mapping
+get    /api/data-recipe/jobs/{job_id}/download   Download Job Dataset
+post   /api/data-recipe/seed/inspect   Inspect Seed Dataset
+post   /api/data-recipe/seed/upload-unstructured-file   Upload Unstructured File
+delete /api/data-recipe/seed/unstructured-file/{block_id}/{file_id}   Remove Unstructured File
+delete /api/data-recipe/seed/unstructured-block/{block_id}   Remove Unstructured Block
+post   /api/data-recipe/seed/inspect-upload   Inspect Seed Upload
+get    /api/data-recipe/seed/github/env-token   Get Github Env Token Status
+post   /api/data-recipe/validate   Validate
+post   /api/data-recipe/jobs   Create Job
+get    /api/data-recipe/jobs/{job_id}/status   Job Status
+get    /api/data-recipe/jobs/current   Current Job
+post   /api/data-recipe/jobs/{job_id}/cancel   Cancel Job
+get    /api/data-recipe/jobs/{job_id}/analysis   Job Analysis
+get    /api/data-recipe/jobs/{job_id}/dataset   Job Dataset
+get    /api/data-recipe/jobs/{job_id}/download-url   Create Job Dataset Download Url
+post   /api/data-recipe/jobs/{job_id}/publish   Publish Job Dataset
+post   /api/data-recipe/jobs/{job_id}/events   Job Events
+post   /api/data-recipe/mcp/tools   List Mcp Tools
+get    /api/data-recipe/recipes   Get Recipes
+post   /api/data-recipe/recipes/import   Import Legacy Recipes
+get    /api/data-recipe/recipes/{recipe_id}   Get Recipe
+put    /api/data-recipe/recipes/{recipe_id}   Put Recipe
+delete /api/data-recipe/recipes/{recipe_id}   Remove Recipe
+get    /api/data-recipe/recipes/{recipe_id}/executions   Get Executions
+put    /api/data-recipe/recipes/{recipe_id}/executions/{execution_id}   Put Execution
+get    /api/llama/update-status   Llama Update Status
+post   /api/llama/update   Llama Update
+get    /api/llama/update-changelog   Llama Update Changelog
+get    /api/llama/backend   Llama Backend Status
+post   /api/llama/backend   Llama Backend Switch
+get    /api/engines   List Engines
+post   /api/engines/{engine}/install   Install
+post   /api/engines/{engine}/cancel   Cancel
+delete /api/engines/{engine}   Remove
+post   /api/engines/{engine}/rollback   Rollback
+delete /api/engines/wsl/environment   Remove Wsl Environment
+get    /api/whisper/update-status   Whisper Update Status
+get    /api/npu/status   Npu Status
+get    /api/npu/compat   Npu Compat
+post   /api/npu/enable   Enable Npu
+get    /api/npu/models   List Npu Models
+get    /api/npu/downloads   List Npu Downloads
+post   /api/npu/models/{model_id}/download   Download Npu Model
+get    /api/npu/models/{model_id}/download   Follow Npu Download
+post   /api/npu/models/{model_id}/download/cancel   Cancel Npu Download
+delete /api/npu/models/{model_id}   Delete Npu Model
+delete /api/npu/checkpoints/{checkpoint}   Delete Npu Checkpoint
+get    /api/system/live   Get Live Counters
+post   /api/export/load-checkpoint   Load Checkpoint
+post   /api/export/cleanup   Cleanup Export Memory
+post   /api/export/cancel   Cancel Export
+get    /api/export/status   Get Export Status
+get    /api/export/logs   Get Export Logs
+get    /api/export/decision-info   Get Decision Export Info
+get    /api/export/moe-info   Get Moe Info
+post   /api/export/export/merged   Export Merged Model
+get    /api/export/llm-compressor-probe   Probe Llm Compressor Export
+post   /api/export/export/base   Export Base Model
+post   /api/export/export/gguf   Export Gguf
+post   /api/export/convert/q4nx   Convert Q4Nx
+post   /api/export/export/diffusion-lora   Export Diffusion Lora
+post   /api/export/export/lora   Export Lora Adapter
+post   /api/export/logs/stream   Stream Export Logs
+get    /api/import/overview   Import Overview
+put    /api/import/settings   Update Import Settings
+get    /api/import/unsloth/candidates   Unsloth Import Candidates
+post   /api/import/unsloth   Unsloth Import
+get    /api/import/{source}/status   External Import Status
+get    /api/import/{source}/projects   External Import Projects
+put    /api/import/{source}/selection   Update Import Selection
+get    /api/import/{source}/setup   External Import Setup
+post   /api/import/{source}   External Import
+get    /api/rag/knowledge-bases   List Knowledge Bases
+post   /api/rag/knowledge-bases   Create Knowledge Base
+patch  /api/rag/knowledge-bases/{kb_id}   Update Knowledge Base
+delete /api/rag/knowledge-bases/{kb_id}   Delete Knowledge Base
+post   /api/rag/knowledge-bases/{kb_id}/documents   Upload Kb Document
+get    /api/rag/knowledge-bases/{kb_id}/documents   List Kb Documents
+post   /api/rag/knowledge-bases/{kb_id}/linked-folders   Link Kb Folder
+post   /api/rag/threads/{thread_id}/documents   Upload Thread Document
+get    /api/rag/threads/{thread_id}/documents   List Thread Documents
+post   /api/rag/projects/{project_id}/documents   Upload Project Document
+get    /api/rag/projects/{project_id}/documents   List Project Documents
+post   /api/rag/projects/{project_id}/linked-folders   Link Project Folder
+get    /api/rag/server-source-folders   List Server Source Folders
+post   /api/rag/projects/{project_id}/server-linked-folders   Link Server Project Folder
+post   /api/rag/knowledge-bases/{kb_id}/server-linked-folders   Link Server Kb Folder
+get    /api/rag/linked-folders   List Linked Folders
+patch  /api/rag/linked-folders/{folder_id}   Update Linked Folder
+delete /api/rag/linked-folders/{folder_id}   Unlink Folder
+post   /api/rag/linked-folders/{folder_id}/sync   Sync Folder
+post   /api/rag/linked-folders/{folder_id}/rebuild   Rebuild Folder
+get    /api/rag/documents   List All Uploaded Documents
+delete /api/rag/documents/{document_id}   Delete Document
+get    /api/rag/reembed   Reembed Status
+post   /api/rag/reembed   Start Reembed
+post   /api/rag/reembed/cancel   Cancel Reembed
+get    /api/rag/jobs/{job_id}   Job Status
+post   /api/rag/jobs/{job_id}/events   Job Events
+get    /api/rag/linked-folder-jobs/{job_id}   Folder Job Status
+post   /api/rag/linked-folder-jobs/{job_id}/events   Folder Job Events
+post   /api/rag/extract-text   Extract Text
+post   /api/rag/search   Search
+get    /api/rag/documents/{document_id}/file-url   Document File Url
+get    /api/rag/documents/{document_id}/file-signed   Document File Signed
+get    /api/train/runs   List Training Runs
+get    /api/train/runs/{run_id}   Get Training Run Detail
+patch  /api/train/runs/{run_id}   Update Training Run
+delete /api/train/runs/{run_id}   Delete Training Run
+get    /api/hub/local   List Local Models
+get    /api/hub/unsloth-models   List Unsloth Models
+get    /api/hub/scan-folders   Get Scan Folders
+post   /api/hub/scan-folders   Add Scan Folder Endpoint
+delete /api/hub/scan-folders/{folder_id}   Remove Scan Folder Endpoint
+get    /api/hub/models-folder   Get Models Folder
+get    /api/hub/sdxl-checkpoint   Is Sdxl Checkpoint
+get    /api/hub/gguf-variants   Get Gguf Variants
+post   /api/hub/download   Download Model
+post   /api/hub/download/cancel   Cancel Download Model
+get    /api/hub/download-status   Get Download Status
+get    /api/hub/active-downloads   Get Active Downloads
+get    /api/hub/transport-status   Get Model Transport Status
+get    /api/hub/gguf-download-progress   Get Gguf Download Progress
+get    /api/hub/download-progress   Get Download Progress
+get    /api/hub/cached-gguf   List Cached Gguf
+get    /api/hub/cached-models   List Cached Models
+get    /api/hub/hidden-models   List Hidden Models
+post   /api/hub/delete-impact   Delete Impact
+get    /api/hub/orphan-companions   Orphan Companions
+post   /api/hub/local/reveal   Reveal Local Model
+delete /api/hub/local/delete   Delete Local Model
+delete /api/hub/delete-cached   Delete Cached Model
+post   /api/hub/datasets/upload   Upload Dataset
+get    /api/hub/datasets/local   List Local Datasets
+delete /api/hub/datasets/local/upload   Delete Uploaded Dataset
+get    /api/hub/datasets/cached   List Cached Datasets
+delete /api/hub/datasets/cached   Delete Cached Dataset
+post   /api/hub/datasets/local-options   Get Local Dataset Options
+post   /api/hub/datasets/hub-options   Get Hub Dataset Options
+get    /api/hub/datasets/download-progress   Get Dataset Download Progress
+post   /api/hub/datasets/download   Download Dataset
+post   /api/hub/datasets/download/cancel   Cancel Dataset Download
+get    /api/hub/datasets/download-status   Get Dataset Download Status
+get    /api/hub/datasets/active-downloads   Get Active Dataset Downloads
+get    /api/hub/datasets/transport-status   Get Dataset Transport Status
+post   /api/hub/datasets/check-format   Check Format
+post   /api/hub/datasets/ai-assist-mapping   Ai Assist Mapping
+post   /api/picker/validate-chat-template   Validate Chat Template Route
+get    /api/picker/chat-template/{model_name}   Get Default Chat Template Route
+post   /api/hub/token/validate   Validate Token
+get    /api/hub/proxy/{path}   Relay
+get    /api/hub/datasets-server-proxy/{path}   Relay
+post   /api/youtube/transcript   Get Transcript
+post   /api/browser/fetch   Browser Fetch
+post   /api/browser/request   Browser Page Request
+post   /api/browser/cookie   Browser Page Cookie
+post   /api/browser/clear-cookies   Browser Clear Cookies
+get    /api/liveness   Liveness Check
+get    /api/health   Health Check
+get    /api/studio/install-source   Studio Install Source
+get    /api/studio/update-status   Studio Update Status
+get    /api/studio/release-notes   Studio Release Notes
+get    /api/studio/download-transport-capabilities   Studio Download Transport Capabilities
+post   /api/shutdown   Shutdown Server
+post   /api/desktop/shutdown   Desktop Shutdown Server
+get    /api/system   Get System Info
+get    /api/system/disk   Get Disk Space
+get    /api/system/gpu-visibility   Get Gpu Visibility
+get    /api/system/hardware   Get Hardware Info
+get    /   Serve Root
+get    /{full_path}   Serve Frontend
