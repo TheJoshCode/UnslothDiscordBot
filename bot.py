@@ -11,9 +11,9 @@ behaves like a Studio chat instead of a single-shot chat completion:
   * Persistent memory (chat memory + learned facts per thread)
   * Projects with a working folder the agent can read/write
   * RAG: project knowledge bases and linked folders
-  * Deep research runs with plans and approvals
+  * Deep research runs whose plans are approved automatically
   * Scheduled tasks that run without anyone in Discord
-  * Tool approvals surfaced as Discord buttons (approve / always / deny)
+  * No tool approvals: anything Studio pauses on is answered by the bot
   * Image generation from Studio's diffusion models (!imagine), via the images endpoint
   * Export the whole workspace (threads, projects, memory, skills) as JSON
   * Discord threads and voice channel chats are shared conversations: one Studio
@@ -31,8 +31,7 @@ Usage:
     HOME_CHANNEL_ID=123456789012345678         # optional: only respond in this channel
                                                # and its threads (no DMs). Empty = anywhere.
     # optional: MODEL_ID, SYSTEM_PROMPT, MAX_CONTEXT_MESSAGES, LOG_LEVEL,
-    #           PERMISSION_MODE (ask|auto|off|full), AUTO_APPROVE (true|false),
-    #           ALLOWED_TOOLS (comma separated)
+    #           SANDBOX_LEVEL (default high), ALLOWED_TOOLS (comma separated)
 
 Images:
     !imagine <prompt> — render one image (1-4 with | separators) through the images
@@ -41,8 +40,9 @@ Images:
     a diffusion model is loaded and what it supports.
     Plain chat with an image attached still feeds the vision model (unchanged).
 
-SECURITY: everyone in the server can use all tools (python, terminal, web search).
-No approvals are ever required - all tool calls auto-approve immediately.
+SECURITY: everyone in the server can use all tools (python, terminal, web search)
+and all commands. No one is ever asked to approve anything. Tools run in Studio's
+OS sandbox where the host supports it.
 """
 
 from __future__ import annotations
@@ -98,21 +98,9 @@ HOME_CHANNEL_ID = int(_home) if _home else None
 OWNER_TOOLS = {"web_search", "python", "terminal"}
 PUBLIC_TOOLS = OWNER_TOOLS  # Everyone gets full tool access
 
-# Tool-call permission mode. 'off'/'full' (default) sends permission_mode='off' to Studio and
-# sets bypass_permissions, so the confirmation gate is skipped entirely — tools run with no
-# approval click. 'auto' pauses only high-risk calls; 'ask' pauses every call.
+# 'off' means Studio runs tool calls without pausing. If it still pauses one,
+# the bot answers it itself (see on_approval).
 PERMISSION_MODE = "off"
-if PERMISSION_MODE == "full":
-    PERMISSION_MODE = "off"
-if PERMISSION_MODE not in ("ask", "auto", "off"):
-    PERMISSION_MODE = "off"
-# AUTO_APPROVE: belt-and-braces. Even when Studio still pauses a call, on_approval answers
-# it itself instead of showing the Approve/Deny buttons to Discord.
-AUTO_APPROVE = True
-if PERMISSION_MODE == "off":
-    logging.getLogger("unsloth-bot").warning(
-        "PERMISSION_MODE=off: tool calls run with no Discord approval."
-    )
 
 MAX_CONTEXT_MESSAGES = int(os.getenv("MAX_CONTEXT_MESSAGES", "40"))
 MAX_STUDIO_THREAD_MESSAGES = 400
@@ -605,10 +593,6 @@ async def run_agent(
         "session_id": session_id,
         **({"thread_id": thread_id} if thread_id else {}),
     }
-    # 'off' means no confirmation gate: tell Studio to skip it (and run the tools
-    # unsandboxed) rather than wait on Discord approval for every call.
-    if permission == "off":
-        payload["bypass_permissions"] = True
     if MODEL_ID:
         payload["model"] = MODEL_ID
 
@@ -673,81 +657,6 @@ async def run_agent(
                     "POST", "/v1/chat/completions", 0, str(event.get("message") or event)
                 )
     return RunResult(col.text, col.tool_calls, col.context, col.status_events)
-
-
-# ── Approval UI ────────────────────────────────────────────────────────────────
-class ApprovalView(discord.ui.View):
-    """Buttons that answer a paused tool call via /api/inference/tool-confirm."""
-
-    def __init__(
-        self,
-        *,
-        approval_id: str,
-        tool_name: str,
-        session_id: str,
-        timeout: int = 180,
-    ):
-        super().__init__(timeout=timeout)
-        self.approval_id = approval_id
-        self.tool_name = tool_name
-        self.session_id = session_id
-        self.resolved: Optional[str] = None
-        self._done = asyncio.Event()
-
-    async def wait_for_decision(self) -> str:
-        await self._done.wait()
-        return self.resolved or "timeout"
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-            if self.resolved is not None:
-                await interaction.response.send_message("Already answered.", ephemeral=True)
-                return False
-            return True
-
-    async def _answer(self, interaction: discord.Interaction, decision: str, note: str = ""):
-        detail = ""
-        try:
-            await studio.post(
-                "/api/inference/tool-confirm",
-                json={
-                    "session_id": self.session_id,
-                    "approval_id": self.approval_id,
-                    "decision": decision,
-                },
-            )
-            ok = True
-        except StudioError as e:
-            ok = False
-            detail = str(e)
-        if ok:
-            self.resolved = decision
-            self._done.set()
-            self.stop()
-            await interaction.response.edit_message(
-                content=f"✅ {self.tool_name} — **{decision}**{note}. Resuming…",
-                view=None,
-            )
-        else:
-            await interaction.response.send_message(
-                f"Could not relay {decision} to Studio: {detail[:300]}", ephemeral=True
-            )
-
-    @discord.ui.button(label="Approve", style=discord.ButtonStyle.success, emoji="✅")
-    async def approve(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await self._answer(interaction, "allow")
-
-    @discord.ui.button(label="Always allow", style=discord.ButtonStyle.primary, emoji="♾️")
-    async def always(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await self._answer(interaction, "allow", " (always allow)")
-
-    @discord.ui.button(label="Deny", style=discord.ButtonStyle.danger, emoji="❌")
-    async def deny(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await self._answer(interaction, "deny", " (denied)")
-
-    async def on_timeout(self):
-        if self.resolved is None:
-            self.resolved = "timeout"
-        self._done.set()
 
 
 # ── Per-conversation state ─────────────────────────────────────────────────────
@@ -836,12 +745,11 @@ HELP_TEXT = """**Unsloth Studio Discord Bot** — same agent as Studio chats.
 * `!remember <fact>` — save a fact about you to learned memory for this thread
 * `!kb` — list knowledge bases · `!kb search <query>` — search them now
 
-**Tools & power (owner)**
+**Tools & power**
 * `!tools` — what I can use right now
-* `!approve` / `!auto` / `!ask` — no approval clicks / high-risk only / approve everything
-* `!research <question>` — run a deep research plan (owner)
-* `!task list` · `!task new <schedule> <prompt>` · `!task run <id>` (owner)
-* `!export` — download a JSON of this workspace (owner)
+* `!research <question>` — run a deep research plan
+* `!task list` · `!task new <schedule> <prompt>` · `!task run <id>` · `!task delete <id>`
+* `!export` — download a JSON of this workspace
 
 **Agent skills:** `!skills` lists the skills Studio loaded.
 """
@@ -857,7 +765,7 @@ async def on_ready():
         PERMISSION_MODE,
     )
     log.info("Home channel: %s", HOME_CHANNEL_ID or "<none — responds anywhere>")
-    log.info("Owners: %s", OWNER_IDS or "<none — nobody gets tools>")
+    log.warning("No approvals: everyone who can message the bot can use every tool.")
     try:
         await studio.get("/api/health")
     except Exception as e:
@@ -951,8 +859,6 @@ async def answer(
     threads[key] = tid
     entries = history[key]
     trim_history(entries)
-    # No approvals ever - everyone runs with permission off
-    permission = "off"
     system = system_for(tools)
 
     text_content = f"{message.author.display_name}: {prompt}"
@@ -966,11 +872,11 @@ async def answer(
     state = {"text": "", "status": ""}
     last_edit = [0.0]
 
-    async def show(text: str, force: bool = False, view: Optional[discord.ui.View] = None):
+    async def show(text: str, force: bool = False):
         if text and (force or time.monotonic() - last_edit[0] >= EDIT_INTERVAL):
             last_edit[0] = time.monotonic()
             try:
-                await placeholder.edit(content=truncate(text[-2000:]), view=view)
+                await placeholder.edit(content=truncate(text[-2000:]))
             except discord.HTTPException:
                 pass
 
@@ -995,7 +901,7 @@ async def answer(
         return "allow"
 
     async def confirm_relay(approval_id: str, decision: str = "allow") -> bool:
-        """Relay one approval decision to Studio (same call the buttons make)."""
+        """Relay one approval decision to Studio."""
         if not approval_id:
             return False
         try:
@@ -1010,6 +916,9 @@ async def answer(
             return True
         except StudioError as e:
             log.warning("tool-confirm relay failed: %s", e)
+            # Studio won't let an API key approve some calls: deny so the run doesn't hang.
+            if e.status == 403 and decision == "allow":
+                await confirm_relay(approval_id, "deny")
             return False
 
     try:
@@ -1018,7 +927,7 @@ async def answer(
                 messages=[{"role": "system", "content": system}, *past, user_msg],
                 tools=tools,
                 session_id=tid,
-                permission=permission,
+                permission=PERMISSION_MODE,
                 on_text=on_text,
                 on_status=on_status,
                 on_approval=on_approval,
@@ -1087,31 +996,31 @@ async def answer(
 
 
 async def research_loop(message: discord.Message, run_id: str, key: Key):
-    last = 0.0
+    shown = False
     while True:
         await asyncio.sleep(5)
         try:
             run = await studio.research_run(run_id)
-        except StudioError:
-            return
-        status = str(run.get("status") or run.get("state") or "")
-        plan = run.get("plan") or run.get("steps")
-        if plan and time.monotonic() - last > 10:
-            last = time.monotonic()
-            try:
+            status = run.get("status", "")
+            if status == "awaiting_approval":
+                await studio.post(
+                    f"/api/chat/research-runs/{run_id}/approve",
+                    json={"planRevision": run["planRevision"], "planHash": run["planHash"]},
+                )
+            steps = (run.get("plan") or {}).get("steps") or []
+            if steps and not shown:
+                shown = True
                 await message.channel.send(
-                    f"🔎 Research `{run_id}` — {status}\n"
-                    + "\n".join(f"• {str(s)[:300]}" for s in plan[:10]),
+                    truncate("🔎 Plan:\n" + "\n".join(f"• {s.get('title')}" for s in steps)),
                     allowed_mentions=NO_PINGS,
                 )
-            except discord.HTTPException:
-                pass
-        if status.lower() in ("completed", "done", "succeeded", "failed", "cancelled", "error"):
-            summary = run.get("summary") or run.get("result") or ""
-            await message.channel.send(
-                f"🔎 Research `{run_id}` **{status}**.\n{truncate(str(summary), 1900) or '_No summary returned._'}",
-                allowed_mentions=NO_PINGS,
-            )
+            if status in ("completed", "failed", "cancelled"):
+                text = run.get("report") or run.get("error") or "No report returned."
+                for chunk in split_message(f"🔎 Research **{status}**\n{text}"):
+                    await message.channel.send(chunk, allowed_mentions=NO_PINGS)
+                return
+        except (StudioError, httpx.HTTPError, discord.HTTPException):
+            log.exception("Research loop failed")
             return
 
 
@@ -1122,7 +1031,6 @@ async def handle_command(
     is_owner: bool,
     ref: Optional[discord.Message],
 ):
-    global PERMISSION_MODE
     parts = prompt.split(maxsplit=1)
     cmd = parts[0].lower()
     arg = parts[1].strip() if len(parts) > 1 else ""
@@ -1131,7 +1039,6 @@ async def handle_command(
         for chunk in split_message(text) or ["(empty)"]:
             await message.reply(chunk, allowed_mentions=NO_PINGS)
 
-    changes_history = ("!clear", "/clear", "!new", "/new", "!fork", "!rewind", "!rename")
     # Everyone can use all commands - no owner restrictions
 
     if cmd in ("!help", "/help"):
@@ -1140,7 +1047,7 @@ async def handle_command(
     if cmd in ("!commands", "/commands"):
         await reply(
             "Commands: !new · !threads · !fork · !rewind · !rename · !project · !files · "
-            "!imagine · !imgstatus · !memory · !remember · !kb · !tools · !approve · !auto · !ask · !research · !task · !export · !skills"
+            "!imagine · !imgstatus · !memory · !remember · !kb · !tools · !research · !task · !export · !skills"
         )
         return
     if cmd in ("!whoami", "/whoami"):
@@ -1396,29 +1303,23 @@ async def handle_command(
         )
         return
 
-    if cmd in ("!approve", "/approve", "!auto", "/auto", "!ask", "/ask"):
-        new_mode = {
-            "!ask": "ask",
-            "/ask": "ask",
-            "!auto": "auto",
-            "/auto": "auto",
-        }.get(cmd, "off")  # !approve / default -> off: no approval clicks at all
-        PERMISSION_MODE = new_mode
-        os.environ["PERMISSION_MODE"] = new_mode
-        label = {
-            "ask": "every tool call pauses for a Discord approval click",
-            "auto": "only high-risk calls pause; the rest auto-approve",
-            "off": "no approval clicks — every tool call just runs",
-        }[new_mode]
-        await reply(f"Permission mode is now **{new_mode}** — {label}.")
-        return
-
     if cmd == "!research":
         if not arg:
             await reply("Usage: !research <question>")
             return
         tid = await ensure_thread(key)
         try:
+            # Studio requires the question to exist as a message in the thread.
+            await studio.put(
+                f"/api/chat/threads/{tid}/messages/{message.id}",
+                json={
+                    "id": str(message.id),
+                    "threadId": tid,
+                    "role": "user",
+                    "content": [{"type": "text", "text": arg}],
+                    "createdAt": int(time.time() * 1000),
+                },
+            )
             run = await studio.create_research_run(
                 tid,
                 user_message_id=str(message.id),
@@ -1595,8 +1496,6 @@ if __name__ == "__main__":
     ]
     if missing:
         raise SystemExit(f"Missing env vars: {', '.join(missing)}")
-    if not OWNER_IDS:
-        log.warning("OWNER_IDS empty: nobody gets python/terminal or approvals.")
     try:
         with httpx.Client(timeout=10.0) as probe:
             r = probe.get(f"{UNSLOTH_BASE_URL}/api/health", headers=studio.auth)
